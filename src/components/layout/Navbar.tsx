@@ -10,6 +10,7 @@ import {
   User,
   Shield,
   Scissors,
+  PawPrint,
   Sparkles,
   ChevronDown,
 } from "lucide-react";
@@ -53,7 +54,7 @@ export default function Navbar() {
         {/* Brand Logo */}
         <Link href="/" className="flex items-center gap-3 group">
           <div className="w-11 h-11 rounded-2xl bg-forest-800 flex items-center justify-center text-white shadow-soft group-hover:scale-105 transition-transform">
-            <Scissors className="w-6 h-6 text-coral-400 -rotate-45" />
+            <PawPrint className="w-6 h-6 text-coral-400" />
           </div>
           <div>
             <span className="text-xl font-bold font-serif tracking-tight text-forest-950 flex items-center gap-1.5">

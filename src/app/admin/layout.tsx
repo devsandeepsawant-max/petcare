@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   CalendarCheck,
   CalendarDays,
+  PawPrint,
   Scissors,
   Users,
   BarChart3,
@@ -44,7 +45,7 @@ export default function AdminLayout({
           <div className="flex items-center justify-between pb-4 border-b border-forest-900">
             <Link href="/" className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-forest-800 flex items-center justify-center text-white">
-                <Scissors className="w-5 h-5 text-coral-400 -rotate-45" />
+                <PawPrint className="w-5 h-5 text-coral-400" />
               </div>
               <div>
                 <span className="font-serif font-bold text-white text-base block leading-tight">
@@ -126,4 +127,3 @@ export default function AdminLayout({
     </div>
   );
 }
-

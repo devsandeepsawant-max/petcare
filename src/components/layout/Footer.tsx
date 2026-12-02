@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Scissors, MapPin, Phone, Mail, Clock, ShieldCheck, Heart } from "lucide-react";
+import { PawPrint, MapPin, Phone, Mail, Clock, ShieldCheck, Heart } from "lucide-react";
 
 export default function Footer() {
   return (
@@ -10,7 +10,7 @@ export default function Footer() {
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-forest-800 flex items-center justify-center text-white">
-                <Scissors className="w-5 h-5 text-coral-400 -rotate-45" />
+                <PawPrint className="w-5 h-5 text-coral-400" />
               </div>
               <span className="text-xl font-bold font-serif text-white">
                 Pawsome Grooming
