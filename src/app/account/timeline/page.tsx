@@ -4,29 +4,41 @@ import { useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import AccountSubNav from "@/components/layout/AccountSubNav";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Badge, BadgeVariant } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import globalStore from "@/lib/data/store";
 import { formatDate, formatTime } from "@/lib/utils";
 import {
   Activity,
-  ArrowLeft,
   Bell,
   Calendar,
   FileText,
   Scissors,
-  CheckCircle2,
-  AlertCircle,
   Clock,
   Plus,
+  Search,
 } from "lucide-react";
 
 export default function PetHealthTimelinePage() {
   const pets = globalStore.getAllPets();
   const [selectedPet, setSelectedPet] = useState<string>("ALL");
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   const allEvents = globalStore.getTimelineEvents(selectedPet);
   const filteredEvents = allEvents.filter((ev) => {
     if (sourceFilter !== "ALL" && ev.source !== sourceFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const match =
+        ev.title.toLowerCase().includes(q) ||
+        ev.description.toLowerCase().includes(q) ||
+        ev.pet_name.toLowerCase().includes(q) ||
+        ev.category.toLowerCase().includes(q);
+      if (!match) return false;
+    }
     return true;
   });
 
@@ -52,21 +64,19 @@ export default function PetHealthTimelinePage() {
     }
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusVariant = (status: string): BadgeVariant => {
     switch (status) {
       case "OVERDUE":
-        return "bg-rose-100 text-rose-800 border-rose-200";
+        return "rose";
       case "DUE_TODAY":
-        return "bg-amber-100 text-amber-800 border-amber-200";
+        return "amber";
       case "UPCOMING":
       case "CONFIRMED":
-        return "bg-sky-100 text-sky-800 border-sky-200";
+        return "sky";
       case "COMPLETED":
-        return "bg-teal-100 text-teal-800 border-teal-200";
-      case "CANCELLED":
-        return "bg-slate-200 text-slate-600 border-slate-300";
+        return "teal";
       default:
-        return "bg-slate-100 text-slate-700 border-slate-200";
+        return "slate";
     }
   };
 
@@ -74,48 +84,34 @@ export default function PetHealthTimelinePage() {
     <>
       <Navbar />
 
-      <main className="flex-1 py-10 bg-slate-50">
+      <main id="main-content" className="flex-1 py-10 bg-slate-50">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <Link
-                href="/account"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-teal-700"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Pet Parent Dashboard</span>
-              </Link>
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center">
-                  <Activity className="w-5 h-5" />
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-serif font-bold text-slate-900">
-                  Unified Pet Health Timeline
-                </h1>
-              </div>
-              <p className="text-xs text-slate-500">
-                Chronological view of vaccinations, medications, vet visits, grooming sessions, and smart reminders.
-              </p>
-            </div>
+          <PageHeader
+            backHref="/account"
+            title="Unified Pet Health Timeline"
+            subtitle="Chronological view of vaccinations, medications, vet visits, grooming sessions, and smart reminders."
+            icon={Activity}
+            actions={
+              <>
+                <Link
+                  href="/account/health"
+                  className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Health Record</span>
+                </Link>
+                <Link
+                  href="/account/reminders"
+                  className="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Reminder</span>
+                </Link>
+              </>
+            }
+          />
 
-            <div className="flex items-center gap-2">
-              <Link
-                href="/account/health"
-                className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5 text-teal-600" />
-                <span>Health Record</span>
-              </Link>
-              <Link
-                href="/account/reminders"
-                className="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Reminder</span>
-              </Link>
-            </div>
-          </div>
+          <AccountSubNav petsCount={pets.length} />
 
           {/* Summary Strip */}
           <div className="grid grid-cols-3 gap-4">
@@ -146,12 +142,36 @@ export default function PetHealthTimelinePage() {
           </div>
 
           {/* Filters */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
-            <div className="flex-1">
-              <label className="text-[11px] font-semibold text-slate-500 uppercase block mb-1">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label
+                htmlFor="tl-search"
+                className="text-[11px] font-semibold text-slate-500 uppercase block mb-1"
+              >
+                Search Timeline
+              </label>
+              <div className="relative">
+                <input
+                  id="tl-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Vaccine, clinic, grooming..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="tl-pet"
+                className="text-[11px] font-semibold text-slate-500 uppercase block mb-1"
+              >
                 Filter by Pet
               </label>
               <select
+                id="tl-pet"
                 value={selectedPet}
                 onChange={(e) => setSelectedPet(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium"
@@ -165,17 +185,21 @@ export default function PetHealthTimelinePage() {
               </select>
             </div>
 
-            <div className="flex-1">
-              <label className="text-[11px] font-semibold text-slate-500 uppercase block mb-1">
+            <div>
+              <label
+                htmlFor="tl-source"
+                className="text-[11px] font-semibold text-slate-500 uppercase block mb-1"
+              >
                 Event Source
               </label>
               <select
+                id="tl-source"
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-medium"
               >
                 <option value="ALL">All Care Events</option>
-                <option value="HEALTH_RECORD">Health Records & Vaccines</option>
+                <option value="HEALTH_RECORD">Health Records &amp; Vaccines</option>
                 <option value="REMINDER">Smart Reminders</option>
                 <option value="APPOINTMENT">Appointments</option>
                 <option value="GROOMING_SESSION">Grooming Sessions</option>
@@ -185,25 +209,35 @@ export default function PetHealthTimelinePage() {
 
           {/* Chronological Timeline */}
           {filteredEvents.length === 0 ? (
-            <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center space-y-2">
-              <Activity className="w-10 h-10 text-slate-300 mx-auto" />
-              <h3 className="font-bold text-slate-900">
-                No Timeline Events Found
-              </h3>
-              <p className="text-xs text-slate-500">
-                Try changing filters or add a health record / reminder.
-              </p>
-            </div>
+            <EmptyState
+              icon={Activity}
+              title="No Timeline Events Found"
+              description="Try clearing your search or filters, or add a new health record or reminder."
+              action={
+                <button
+                  onClick={() => {
+                    setSelectedPet("ALL");
+                    setSourceFilter("ALL");
+                    setSearchQuery("");
+                  }}
+                  className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-semibold"
+                >
+                  Reset Filters
+                </button>
+              }
+            />
           ) : (
-            <div className="relative pl-6 sm:pl-8 space-y-6 before:content-[''] before:absolute before:left-2.5 sm:before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
+            <ol
+              aria-label="Pet Health Timeline"
+              className="relative pl-6 sm:pl-8 space-y-6 before:content-[''] before:absolute before:left-2.5 sm:before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200"
+            >
               {filteredEvents.map((event) => {
                 const Icon = getSourceIcon(event.source);
                 const isOverdue = event.status === "OVERDUE";
                 const isDueToday = event.status === "DUE_TODAY";
 
                 return (
-                  <div key={event.id} className="relative">
-                    {/* Timeline Node Dot */}
+                  <li key={event.id} className="relative">
                     <div
                       className={`absolute -left-6 sm:-left-8 top-4 w-6 h-6 rounded-full border-2 border-white shadow-sm flex items-center justify-center ${
                         isOverdue
@@ -217,10 +251,9 @@ export default function PetHealthTimelinePage() {
                           : "bg-slate-700 text-white"
                       }`}
                     >
-                      <Icon className="w-3 h-3" />
+                      <Icon className="w-3 h-3" aria-hidden="true" />
                     </div>
 
-                    {/* Event Card */}
                     <div
                       className={`bg-white p-5 rounded-2xl border shadow-sm space-y-2.5 transition-all hover:shadow-soft ${
                         isOverdue
@@ -230,23 +263,17 @@ export default function PetHealthTimelinePage() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200">
-                            {event.pet_name}
-                          </span>
+                          <Badge variant="teal">{event.pet_name}</Badge>
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                             {event.category.replace(/_/g, " ")}
                           </span>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getStatusBadge(
-                              event.status
-                            )}`}
-                          >
+                          <Badge variant={getStatusVariant(event.status)}>
                             {event.status.replace("_", " ")}
-                          </span>
+                          </Badge>
                         </div>
 
                         <div className="text-xs font-semibold text-slate-500 flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>
                             {formatDate(event.date)}
                             {event.time ? ` • ${formatTime(event.time)}` : ""}
@@ -275,10 +302,10 @@ export default function PetHealthTimelinePage() {
                         </div>
                       )}
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           )}
         </div>
       </main>
@@ -287,4 +314,3 @@ export default function PetHealthTimelinePage() {
     </>
   );
 }
-

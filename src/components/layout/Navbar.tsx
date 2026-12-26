@@ -49,6 +49,12 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[60] focus:px-3 focus:py-1.5 focus:rounded-lg focus:bg-teal-700 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Top operational banner */}
       <div className="bg-teal-900 text-teal-50 text-xs py-1.5 px-4 text-center flex items-center justify-center gap-2">
         <span className="inline-block w-2 h-2 rounded-full bg-teal-300 animate-pulse"></span>
@@ -106,7 +112,9 @@ export default function Navbar() {
           <div className="relative">
             <button
               onClick={() => setRoleMenuOpen(!roleMenuOpen)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors"
+              aria-expanded={roleMenuOpen}
+              aria-haspopup="menu"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               title="Switch active role"
             >
               <Shield className="w-3.5 h-3.5 text-teal-600" />
