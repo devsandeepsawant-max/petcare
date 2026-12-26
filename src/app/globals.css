@@ -3,25 +3,25 @@
 @tailwind utilities;
 
 :root {
-  --background: #faf8f5;
-  --foreground: #1f2937;
+  --background: #f8fafc;
+  --foreground: #0f172a;
   --card: #ffffff;
-  --card-foreground: #1f2937;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #1f2937;
-  --primary: #1b402d;
+  --popover-foreground: #0f172a;
+  --primary: #0d9488;
   --primary-foreground: #ffffff;
-  --secondary: #f5f0e8;
-  --secondary-foreground: #1f2937;
-  --muted: #f0ede8;
-  --muted-foreground: #6b7280;
-  --accent: #f45e3c;
+  --secondary: #e0f2fe;
+  --secondary-foreground: #0c4a6e;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #0284c7;
   --accent-foreground: #ffffff;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e7e5e4;
-  --input: #e7e5e4;
-  --ring: #1b402d;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #0d9488;
   --radius: 0.75rem;
 }
 
@@ -38,12 +38,12 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #f5f0e8;
+  background: #f1f5f9;
 }
 ::-webkit-scrollbar-thumb {
-  background: #ccbba0;
+  background: #cbd5e1;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #1b402d;
+  background: #0d9488;
 }

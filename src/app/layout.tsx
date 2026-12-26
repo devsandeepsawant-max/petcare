@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Pawsome Grooming Studio | Professional Dog Grooming & Spa",
+  title: "PetCare Companion | One Platform. Every Aspect of Your Pet's Care.",
   description:
-    "Because Every Dog Deserves a Little Extra Care. Professional dog grooming, baths, deshedding and spa treatments for all breeds.",
+    "Unified digital pet health profiles, vaccination & medication reminders, chronological Pet Health Timeline, verified service marketplace, and AI Pet Care Assistant.",
 };
 
 export default function RootLayout({
@@ -22,7 +22,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full flex flex-col bg-cream-100 text-charcoal-900 selection:bg-forest-100 selection:text-forest-900">
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 selection:bg-teal-100 selection:text-teal-900">
         {children}
       </body>
     </html>

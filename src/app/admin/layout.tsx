@@ -31,6 +31,7 @@ export default function AdminLayout({
     { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
     { href: "/admin/services", label: "Services & Pricing", icon: Scissors },
     { href: "/admin/customers", label: "Customers & Pets", icon: Users },
+    { href: "/admin/providers", label: "Marketplace Providers", icon: Shield },
     { href: "/admin/groomers", label: "Groomers", icon: Shield },
     { href: "/admin/reports", label: "Reports & Analytics", icon: BarChart3 },
     { href: "/admin/settings", label: "Business Settings", icon: Settings },

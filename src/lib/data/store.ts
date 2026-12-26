@@ -10,6 +10,13 @@ import {
   Service,
   Payment,
   UserRole,
+  HealthRecord,
+  Reminder,
+  ReminderStatus,
+  ServiceProvider,
+  PetCaregiver,
+  TimelineEvent,
+  AIConversationMessage,
 } from "../types";
 import {
   initialAppointments,
@@ -20,6 +27,10 @@ import {
   initialProfiles,
   initialServices,
   initialSessions,
+  initialHealthRecords,
+  initialReminders,
+  initialProviders,
+  initialCaregivers,
 } from "./mock-data";
 
 // In-memory persistent state for zero-config demonstration and immediate test runs
@@ -29,23 +40,28 @@ class DataStore {
   private profiles: Profile[] = [...initialProfiles];
   private customers: Customer[] = [...initialCustomers];
   private pets: Pet[] = [...initialPets];
+  private healthRecords: HealthRecord[] = [...initialHealthRecords];
+  private reminders: Reminder[] = [...initialReminders];
+  private providers: ServiceProvider[] = [...initialProviders];
+  private caregivers: PetCaregiver[] = [...initialCaregivers];
   private appointments: Appointment[] = [...initialAppointments];
   private sessions: GroomingSession[] = [...initialSessions];
   private payments: Payment[] = [];
+  private aiMessages: AIConversationMessage[] = [];
   private settings: BusinessSettings = { ...initialBusinessSettings };
 
-  // Current session mock user for testing all 3 roles easily
-  private currentRole: UserRole = "customer";
+  private currentRole: UserRole = "pet_parent";
   private currentUserId: string = "u-customer-1";
 
-  // Role switching helper for interactive testing
   public setSession(role: UserRole, userId?: string) {
     this.currentRole = role;
     if (userId) {
       this.currentUserId = userId;
     } else {
       if (role === "admin") this.currentUserId = "u-admin-1";
-      else if (role === "groomer") this.currentUserId = "u-groomer-1";
+      else if (role === "veterinarian") this.currentUserId = "u-vet-1";
+      else if (role === "provider" || role === "groomer")
+        this.currentUserId = "u-groomer-1";
       else this.currentUserId = "u-customer-1";
     }
   }
@@ -59,6 +75,10 @@ class DataStore {
       role: this.currentRole,
       profile,
     };
+  }
+
+  public getProfiles(): Profile[] {
+    return this.profiles;
   }
 
   public getServices(activeOnly = true): Service[] {
@@ -105,6 +125,10 @@ class DataStore {
     return this.pets.filter((p) => p.customer_id === customerId);
   }
 
+  public getAllPets(): Pet[] {
+    return this.pets;
+  }
+
   public getPetById(id: string): Pet | undefined {
     return this.pets.find((p) => p.id === id);
   }
@@ -119,6 +143,253 @@ class DataStore {
     return pet;
   }
 
+  public deletePet(id: string): void {
+    this.pets = this.pets.filter((p) => p.id !== id);
+  }
+
+  // --- HEALTH RECORDS ---
+  public getHealthRecords(filter?: {
+    petId?: string;
+    category?: string;
+  }): HealthRecord[] {
+    return this.healthRecords
+      .filter((hr) => {
+        if (filter?.petId && filter.petId !== "ALL" && hr.pet_id !== filter.petId)
+          return false;
+        if (
+          filter?.category &&
+          filter.category !== "ALL" &&
+          hr.category !== filter.category
+        )
+          return false;
+        return true;
+      })
+      .sort((a, b) => b.record_date.localeCompare(a.record_date));
+  }
+
+  public saveHealthRecord(record: HealthRecord): HealthRecord {
+    const idx = this.healthRecords.findIndex((r) => r.id === record.id);
+    if (idx >= 0) {
+      this.healthRecords[idx] = record;
+    } else {
+      this.healthRecords.unshift(record);
+    }
+    return record;
+  }
+
+  public deleteHealthRecord(id: string): void {
+    this.healthRecords = this.healthRecords.filter((r) => r.id !== id);
+  }
+
+  // --- SMART REMINDERS ---
+  public getReminders(filter?: {
+    petId?: string;
+    status?: string;
+  }): Reminder[] {
+    const today = new Date().toISOString().split("T")[0];
+    return this.reminders
+      .map((rem) => {
+        // Dynamically compute status for non-completed/non-snoozed reminders
+        if (rem.status !== "COMPLETED" && rem.status !== "SNOOZED") {
+          if (rem.due_date < today) rem.status = "OVERDUE";
+          else if (rem.due_date === today) rem.status = "DUE_TODAY";
+          else rem.status = "UPCOMING";
+        }
+        return rem;
+      })
+      .filter((rem) => {
+        if (filter?.petId && filter.petId !== "ALL" && rem.pet_id !== filter.petId)
+          return false;
+        if (filter?.status && filter.status !== "ALL" && rem.status !== filter.status)
+          return false;
+        return true;
+      })
+      .sort((a, b) => a.due_date.localeCompare(b.due_date));
+  }
+
+  public saveReminder(reminder: Reminder): Reminder {
+    const idx = this.reminders.findIndex((r) => r.id === reminder.id);
+    if (idx >= 0) {
+      this.reminders[idx] = reminder;
+    } else {
+      this.reminders.unshift(reminder);
+    }
+    return reminder;
+  }
+
+  public updateReminderStatus(
+    id: string,
+    status: ReminderStatus,
+    snoozeDays?: number
+  ): Reminder | undefined {
+    const rem = this.reminders.find((r) => r.id === id);
+    if (!rem) return undefined;
+    rem.status = status;
+    if (status === "COMPLETED") {
+      rem.completed_at = new Date().toISOString();
+    } else if (status === "SNOOZED" && snoozeDays) {
+      const nextDate = new Date(Date.now() + snoozeDays * 86400000)
+        .toISOString()
+        .split("T")[0];
+      rem.due_date = nextDate;
+      rem.snoozed_until = nextDate;
+      rem.status = "UPCOMING";
+    }
+    return rem;
+  }
+
+  public deleteReminder(id: string): void {
+    this.reminders = this.reminders.filter((r) => r.id !== id);
+  }
+
+  // --- CAREGIVERS ---
+  public getCaregivers(petId?: string): PetCaregiver[] {
+    if (petId && petId !== "ALL") {
+      return this.caregivers.filter((c) => c.pet_id === petId);
+    }
+    return this.caregivers;
+  }
+
+  public saveCaregiver(cg: PetCaregiver): PetCaregiver {
+    const idx = this.caregivers.findIndex((c) => c.id === cg.id);
+    if (idx >= 0) this.caregivers[idx] = cg;
+    else this.caregivers.push(cg);
+    return cg;
+  }
+
+  public removeCaregiver(id: string): void {
+    this.caregivers = this.caregivers.filter((c) => c.id !== id);
+  }
+
+  // --- MARKETPLACE PROVIDERS ---
+  public getProviders(filter?: {
+    category?: string;
+    city?: string;
+    search?: string;
+  }): ServiceProvider[] {
+    return this.providers.filter((p) => {
+      if (!p.is_active) return false;
+      if (
+        filter?.category &&
+        filter.category !== "ALL" &&
+        p.category !== filter.category
+      )
+        return false;
+      if (filter?.city && filter.city !== "ALL" && p.city !== filter.city)
+        return false;
+      if (filter?.search) {
+        const q = filter.search.toLowerCase();
+        const match =
+          p.name.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.city.toLowerCase().includes(q) ||
+          p.services.some((s) => s.name.toLowerCase().includes(q));
+        if (!match) return false;
+      }
+      return true;
+    });
+  }
+
+  public getProviderById(id: string): ServiceProvider | undefined {
+    return this.providers.find((p) => p.id === id);
+  }
+
+  public saveProvider(provider: ServiceProvider): ServiceProvider {
+    const idx = this.providers.findIndex((p) => p.id === provider.id);
+    if (idx >= 0) this.providers[idx] = provider;
+    else this.providers.push(provider);
+    return provider;
+  }
+
+  // --- UNIFIED PET HEALTH TIMELINE ---
+  public getTimelineEvents(petId?: string): TimelineEvent[] {
+    const events: TimelineEvent[] = [];
+    const petNameMap = new Map(this.pets.map((p) => [p.id, p.name]));
+
+    // 1. Health Records
+    this.getHealthRecords({ petId }).forEach((hr) => {
+      events.push({
+        id: `tl-hr-${hr.id}`,
+        pet_id: hr.pet_id,
+        pet_name: petNameMap.get(hr.pet_id) || "Pet",
+        source: "HEALTH_RECORD",
+        category: hr.category,
+        title: hr.title,
+        description:
+          hr.notes ||
+          (hr.vet_or_clinic_name ? `Recorded at ${hr.vet_or_clinic_name}` : "Health record logged"),
+        date: hr.record_date,
+        status: "COMPLETED",
+        meta: {
+          ...(hr.vet_or_clinic_name ? { Clinic: hr.vet_or_clinic_name } : {}),
+          ...(hr.dosage ? { Dosage: hr.dosage } : {}),
+          ...(hr.attachment_name ? { Attachment: hr.attachment_name } : {}),
+        },
+        is_demo: hr.is_demo,
+      });
+    });
+
+    // 2. Reminders
+    this.getReminders({ petId }).forEach((rem) => {
+      events.push({
+        id: `tl-rem-${rem.id}`,
+        pet_id: rem.pet_id,
+        pet_name: petNameMap.get(rem.pet_id) || "Pet",
+        source: "REMINDER",
+        category: rem.category,
+        title: rem.title,
+        description: rem.description || "Scheduled care reminder",
+        date: rem.due_date,
+        time: rem.due_time,
+        status:
+          rem.status === "SNOOZED"
+            ? "UPCOMING"
+            : (rem.status as TimelineEvent["status"]),
+        meta: {
+          Repeat: rem.repeat_interval,
+        },
+        is_demo: rem.is_demo,
+      });
+    });
+
+    // 3. Appointments & Grooming Sessions
+    this.getAppointments()
+      .filter((apt) => !petId || petId === "ALL" || apt.pet_id === petId)
+      .forEach((apt) => {
+        const sess = this.getSessionByAppointmentId(apt.id);
+        events.push({
+          id: `tl-apt-${apt.id}`,
+          pet_id: apt.pet_id,
+          pet_name: apt.pet?.name || petNameMap.get(apt.pet_id) || "Pet",
+          source: sess && apt.status === "COMPLETED" ? "GROOMING_SESSION" : "APPOINTMENT",
+          category: "APPOINTMENT",
+          title: apt.service_name_override || apt.service?.name || "Care Appointment",
+          description:
+            sess?.coat_condition_notes ||
+            apt.special_instructions ||
+            `Provider: ${apt.provider_name_override || apt.groomer?.name || "Studio Team"}`,
+          date: apt.scheduled_date,
+          time: apt.start_time,
+          status:
+            apt.status === "COMPLETED"
+              ? "COMPLETED"
+              : apt.status === "CANCELLED"
+              ? "CANCELLED"
+              : apt.status === "CONFIRMED"
+              ? "CONFIRMED"
+              : "PENDING",
+          meta: {
+            Reference: apt.reference_code,
+            Provider: apt.provider_name_override || apt.groomer?.name || "Assigned",
+          },
+          is_demo: apt.is_demo,
+        });
+      });
+
+    return events.sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  // --- APPOINTMENTS & GROOMING ---
   public getAppointments(filter?: {
     customerId?: string;
     groomerId?: string;
@@ -136,7 +407,11 @@ class DataStore {
         return true;
       })
       .map((apt) => this.hydrateAppointment(apt))
-      .sort((a, b) => (b.scheduled_date + b.start_time).localeCompare(a.scheduled_date + a.start_time));
+      .sort((a, b) =>
+        (b.scheduled_date + b.start_time).localeCompare(
+          a.scheduled_date + a.start_time
+        )
+      );
   }
 
   public getAppointmentById(id: string): Appointment | undefined {
@@ -149,12 +424,20 @@ class DataStore {
     return apt ? this.hydrateAppointment(apt) : undefined;
   }
 
-  public createAppointment(data: Omit<Appointment, "id" | "created_at">): Appointment {
-    // Collision detection check
+  public createAppointment(
+    data: Omit<Appointment, "id" | "created_at">
+  ): Appointment {
     const isConflict = this.appointments.some((existing) => {
       if (existing.status === "CANCELLED") return false;
       if (existing.scheduled_date !== data.scheduled_date) return false;
-      // If same groomer, check overlap
+      if (data.provider_id && existing.provider_id === data.provider_id) {
+        if (data.groomer_id && existing.groomer_id !== data.groomer_id) {
+          return false;
+        }
+        return (
+          data.start_time < existing.end_time && data.end_time > existing.start_time
+        );
+      }
       if (data.groomer_id && existing.groomer_id === data.groomer_id) {
         return (
           data.start_time < existing.end_time && data.end_time > existing.start_time
@@ -165,7 +448,7 @@ class DataStore {
 
     if (isConflict) {
       throw new Error(
-        "Double-booking conflict: The selected groomer already has an appointment during this time slot."
+        "Double-booking conflict: The selected provider/groomer already has an appointment during this time slot."
       );
     }
 
@@ -177,7 +460,6 @@ class DataStore {
     };
     this.appointments.unshift(newApt);
 
-    // Auto-create scheduled grooming session
     this.sessions.push({
       id: `sess-${Date.now()}`,
       appointment_id: newApt.id,
@@ -201,7 +483,6 @@ class DataStore {
     apt.status = status;
     if (reason) apt.cancellation_reason = reason;
 
-    // Synchronize session status
     const sess = this.sessions.find((s) => s.appointment_id === id);
     if (sess) {
       if (status === "CHECKED_IN") sess.status = "CHECKED_IN";
@@ -216,7 +497,6 @@ class DataStore {
     const apt = this.appointments.find((a) => a.id === appointmentId);
     if (!apt) throw new Error("Appointment not found");
 
-    // Collision check for groomer
     const conflict = this.appointments.some((other) => {
       if (other.id === appointmentId || other.status === "CANCELLED") return false;
       if (other.groomer_id !== groomerId) return false;
@@ -232,7 +512,9 @@ class DataStore {
     return this.hydrateAppointment(apt);
   }
 
-  public getSessionByAppointmentId(appointmentId: string): GroomingSession | undefined {
+  public getSessionByAppointmentId(
+    appointmentId: string
+  ): GroomingSession | undefined {
     return this.sessions.find((s) => s.appointment_id === appointmentId);
   }
 
@@ -260,6 +542,14 @@ class DataStore {
     return newPayment;
   }
 
+  public getAIMessages(): AIConversationMessage[] {
+    return this.aiMessages;
+  }
+
+  public addAIMessage(msg: AIConversationMessage) {
+    this.aiMessages.push(msg);
+  }
+
   public getSettings(): BusinessSettings {
     return this.settings;
   }
@@ -280,6 +570,5 @@ class DataStore {
   }
 }
 
-// Global singleton instance
 const globalStore = new DataStore();
 export default globalStore;
