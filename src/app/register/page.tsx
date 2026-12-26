@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import globalStore from "@/lib/data/store";
+import {
+  getSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import { UserRole } from "@/lib/types";
 import {
   User,
@@ -57,7 +61,7 @@ export default function RegisterPage() {
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -75,6 +79,28 @@ export default function RegisterPage() {
     }
     if (!agreed) {
       setError("Please agree to our privacy and care terms.");
+      return;
+    }
+
+    const supabase = getSupabaseBrowserClient();
+    if (isSupabaseConfigured && supabase) {
+      const { error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+            phone,
+            city,
+            role,
+          },
+        },
+      });
+      if (signUpError) {
+        setError(signUpError.message);
+        return;
+      }
+      router.push(role === "pet_parent" ? "/account/pets/new" : "/provider");
       return;
     }
 

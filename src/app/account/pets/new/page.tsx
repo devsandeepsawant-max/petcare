@@ -41,58 +41,64 @@ export default function NewPetPage() {
   );
   const [uploadError, setUploadError] = useState("");
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError("");
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setUploadError("Only image files (JPG, PNG, WEBP) are allowed.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError("Image size must be under 5 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setPhotoUrl(reader.result);
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("bucket", "pet-photos");
+
+    try {
+      const res = await fetch("/api/storage/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setUploadError(data.error || "Upload failed.");
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      setPhotoUrl(data.url);
+    } catch {
+      setUploadError("Failed to upload photo.");
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !breed) return;
 
-    const newPet: Pet = {
-      id: `pet-${Date.now()}`,
-      customer_id: customer.id,
-      owner_id: session.userId,
-      name,
-      species,
-      breed,
-      date_of_birth: dob || undefined,
-      size_category: sizeCategory,
-      weight_kg: parseFloat(weightKg) || 5,
-      gender,
-      blood_group: bloodGroup || undefined,
-      microchip_id: microchipId || undefined,
-      coat_type: coatType,
-      allergies: allergies || undefined,
-      existing_conditions: existingConditions || undefined,
-      temperament,
-      special_handling_notes: handlingNotes || undefined,
-      emergency_contact: emergencyContact || undefined,
-      vaccination_status: vaccinationStatus,
-      photo_url: photoUrl,
-      is_demo: false,
-      created_at: new Date().toISOString(),
-    };
+    const res = await fetch("/api/pets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        species,
+        breed,
+        date_of_birth: dob || undefined,
+        size_category: sizeCategory,
+        weight_kg: parseFloat(weightKg) || 5,
+        gender,
+        blood_group: bloodGroup || undefined,
+        microchip_id: microchipId || undefined,
+        coat_type: coatType,
+        allergies: allergies || undefined,
+        existing_conditions: existingConditions || undefined,
+        temperament,
+        special_handling_notes: handlingNotes || undefined,
+        emergency_contact: emergencyContact || undefined,
+        vaccination_status: vaccinationStatus,
+        photo_url: photoUrl,
+      }),
+    });
 
-    globalStore.savePet(newPet);
-    router.push("/account/pets");
+    if (res.ok) {
+      router.push("/account/pets");
+    } else {
+      const data = await res.json();
+      setUploadError(data.error || "Failed to save pet.");
+    }
   };
 
   return (

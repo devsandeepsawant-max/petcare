@@ -57,53 +57,49 @@ export default function HealthRecordsPage() {
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [fileError, setFileError] = useState("");
 
-  const refresh = () => {
-    setRecords(
-      globalStore.getHealthRecords({
-        petId: selectedPet,
-        category: selectedCategory,
-      })
+  const refresh = async (pet = selectedPet, cat = selectedCategory) => {
+    const res = await fetch(
+      `/api/health-records?petId=${encodeURIComponent(pet)}&category=${encodeURIComponent(cat)}`
     );
+    if (res.ok) {
+      const data = await res.json();
+      setRecords(data.records || []);
+    }
   };
 
   const handleFilterPet = (val: string) => {
     setSelectedPet(val);
-    setRecords(
-      globalStore.getHealthRecords({ petId: val, category: selectedCategory })
-    );
+    refresh(val, selectedCategory);
   };
 
   const handleFilterCategory = (val: string) => {
     setSelectedCategory(val);
-    setRecords(
-      globalStore.getHealthRecords({ petId: selectedPet, category: val })
-    );
+    refresh(selectedPet, val);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setFileError("");
     const file = e.target.files?.[0];
     if (!file) return;
-    const allowed = [
-      "application/pdf",
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ];
-    if (!allowed.includes(file.type)) {
-      setFileError("Only PDF, JPG, PNG, or WEBP files are allowed.");
-      return;
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("bucket", "pet-documents");
+
+    try {
+      const res = await fetch("/api/storage/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFileError(data.error || "Document upload failed.");
+        return;
+      }
+      setAttachmentName(data.name || file.name);
+      setAttachmentUrl(data.url || "");
+    } catch {
+      setFileError("Network error uploading document.");
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setFileError("Document size must be under 10 MB.");
-      return;
-    }
-    setAttachmentName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setAttachmentUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
   };
 
   const openNewForm = () => {
@@ -136,14 +132,12 @@ export default function HealthRecordsPage() {
     setShowForm(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !petId) return;
 
-    const record: HealthRecord = {
-      id: editingId || `hr-${Date.now()}`,
+    const payload = {
       pet_id: petId,
-      owner_id: session.userId,
       category,
       title,
       record_date: recordDate,
@@ -153,17 +147,30 @@ export default function HealthRecordsPage() {
       notes: notes || undefined,
       attachment_name: attachmentName || undefined,
       attachment_url: attachmentUrl || undefined,
-      is_verified: false,
-      is_demo: false,
-      created_at: new Date().toISOString(),
     };
 
-    globalStore.saveHealthRecord(record);
-    setShowForm(false);
-    refresh();
+    const res = editingId
+      ? await fetch(`/api/health-records/${editingId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        })
+      : await fetch("/api/health-records", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+    if (res.ok) {
+      setShowForm(false);
+      await refresh();
+    } else {
+      const data = await res.json();
+      setFileError(data.error || "Failed to save record.");
+    }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (
       !confirm(
         "Are you sure you want to permanently delete this health record? This action cannot be undone."
@@ -171,8 +178,13 @@ export default function HealthRecordsPage() {
     ) {
       return;
     }
-    globalStore.deleteHealthRecord(id);
-    refresh();
+    const res = await fetch(`/api/health-records/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      await refresh();
+    } else {
+      const data = await res.json();
+      alert(data.error || "Failed to delete record.");
+    }
   };
 
   return (

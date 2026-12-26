@@ -704,5 +704,13 @@ class DataStore {
   }
 }
 
-const globalStore = new DataStore();
+const globalForStore = globalThis as unknown as {
+  __petcareStore?: DataStore;
+};
+
+const globalStore = globalForStore.__petcareStore ?? new DataStore();
+if (!globalForStore.__petcareStore) {
+  globalForStore.__petcareStore = globalStore;
+}
+
 export default globalStore;

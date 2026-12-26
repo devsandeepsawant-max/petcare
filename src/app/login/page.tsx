@@ -7,6 +7,10 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import globalStore, { DEMO_CREDENTIALS } from "@/lib/data/store";
 import {
+  getSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
+import {
   Lock,
   Mail,
   ArrowRight,
@@ -27,9 +31,27 @@ export default function LoginPage() {
   const [resetMessage, setResetMessage] = useState("");
   const [showForgot, setShowForgot] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    const supabase = getSupabaseBrowserClient();
+    if (isSupabaseConfigured && supabase) {
+      const { data, error: authError } = await supabase.auth.signInWithPassword(
+        { email, password }
+      );
+      if (authError) {
+        setError(authError.message);
+        return;
+      }
+      const role = (data.user?.user_metadata?.role as string) || "pet_parent";
+      if (role === "admin") router.push("/admin");
+      else if (role === "veterinarian" || role === "provider")
+        router.push("/provider");
+      else router.push("/account");
+      return;
+    }
+
     try {
       const { redirectPath } = globalStore.authenticateWithCredentials(
         email,

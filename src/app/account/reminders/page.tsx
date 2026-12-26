@@ -50,56 +50,66 @@ export default function RemindersPage() {
   const [repeatInterval, setRepeatInterval] =
     useState<Reminder["repeat_interval"]>("NONE");
 
-  const refresh = (pet = petFilter, status = statusFilter) => {
-    setReminders(globalStore.getReminders({ petId: pet, status }));
+  const refresh = async (pet = petFilter, status = statusFilter) => {
+    const res = await fetch(
+      `/api/reminders?petId=${encodeURIComponent(pet)}&status=${encodeURIComponent(status)}`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      setReminders(data.reminders || []);
+    }
   };
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !petId) return;
 
-    const today = new Date().toISOString().split("T")[0];
-    const initialStatus: ReminderStatus =
-      dueDate < today
-        ? "OVERDUE"
-        : dueDate === today
-        ? "DUE_TODAY"
-        : "UPCOMING";
-
-    globalStore.saveReminder({
-      id: `rem-${Date.now()}`,
-      pet_id: petId,
-      owner_id: session.userId,
-      category,
-      title,
-      description: description || undefined,
-      due_date: dueDate,
-      due_time: dueTime || undefined,
-      repeat_interval: repeatInterval,
-      status: initialStatus,
-      is_demo: false,
-      created_at: new Date().toISOString(),
+    const res = await fetch("/api/reminders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pet_id: petId,
+        category,
+        title,
+        description: description || undefined,
+        due_date: dueDate,
+        due_time: dueTime || undefined,
+        repeat_interval: repeatInterval,
+      }),
     });
 
-    setShowForm(false);
-    setTitle("");
-    setDescription("");
-    refresh();
+    if (res.ok) {
+      setShowForm(false);
+      setTitle("");
+      setDescription("");
+      await refresh();
+    } else {
+      const data = await res.json();
+      alert(data.error || "Failed to create reminder.");
+    }
   };
 
-  const handleComplete = (id: string) => {
-    globalStore.updateReminderStatus(id, "COMPLETED");
-    refresh();
+  const handleComplete = async (id: string) => {
+    await fetch(`/api/reminders/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "COMPLETED" }),
+    });
+    await refresh();
   };
 
-  const handleSnooze = (id: string, days: number) => {
-    globalStore.updateReminderStatus(id, "SNOOZED", days);
-    refresh();
+  const handleSnooze = async (id: string, days: number) => {
+    await fetch(`/api/reminders/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "SNOOZED", snoozeDays: days }),
+    });
+    await refresh();
   };
 
-  const handleDelete = (id: string) => {
-    globalStore.deleteReminder(id);
-    refresh();
+  const handleDelete = async (id: string) => {
+    await fetch(`/api/reminders/${id}`, { method: "DELETE" });
+    await refresh();
   };
 
   const counts = {

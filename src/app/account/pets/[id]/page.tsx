@@ -97,33 +97,40 @@ export default function EditPetPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleUpdate = (e: React.FormEvent) => {
+  const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated: Pet = {
-      ...pet,
-      name,
-      species,
-      breed,
-      date_of_birth: dob || undefined,
-      size_category: sizeCategory,
-      weight_kg: parseFloat(weightKg) || pet.weight_kg,
-      gender,
-      blood_group: bloodGroup || undefined,
-      microchip_id: microchipId || undefined,
-      coat_type: coatType,
-      allergies: allergies || undefined,
-      existing_conditions: existingConditions || undefined,
-      temperament,
-      special_handling_notes: handlingNotes || undefined,
-      emergency_contact: emergencyContact || undefined,
-      vaccination_status: vaccinationStatus,
-      photo_url: photoUrl,
-    };
-    globalStore.savePet(updated);
-    router.push("/account/pets");
+    const res = await fetch(`/api/pets/${pet.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        species,
+        breed,
+        date_of_birth: dob || undefined,
+        size_category: sizeCategory,
+        weight_kg: parseFloat(weightKg) || pet.weight_kg,
+        gender,
+        blood_group: bloodGroup || undefined,
+        microchip_id: microchipId || undefined,
+        coat_type: coatType,
+        allergies: allergies || undefined,
+        existing_conditions: existingConditions || undefined,
+        temperament,
+        special_handling_notes: handlingNotes || undefined,
+        emergency_contact: emergencyContact || undefined,
+        vaccination_status: vaccinationStatus,
+        photo_url: photoUrl,
+      }),
+    });
+    if (res.ok) {
+      router.push("/account/pets");
+    } else {
+      const data = await res.json();
+      alert(data.error || "Failed to update pet.");
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (
       !confirm(
         `Are you sure you want to remove ${pet.name}'s profile? This cannot be undone.`
@@ -131,8 +138,13 @@ export default function EditPetPage() {
     ) {
       return;
     }
-    globalStore.deletePet(pet.id);
-    router.push("/account/pets");
+    const res = await fetch(`/api/pets/${pet.id}`, { method: "DELETE" });
+    if (res.ok) {
+      router.push("/account/pets");
+    } else {
+      const data = await res.json();
+      alert(data.error || "Failed to delete pet.");
+    }
   };
 
   return (
