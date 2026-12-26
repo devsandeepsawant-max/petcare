@@ -202,6 +202,13 @@ export default function Navbar() {
           )}
 
           <Link
+            href="/login"
+            className="text-xs font-semibold px-3 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors"
+          >
+            Sign In
+          </Link>
+
+          <Link
             href="/booking"
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-soft transition-all"
           >

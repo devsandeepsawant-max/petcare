@@ -33,11 +33,63 @@ import {
   initialCaregivers,
 } from "./mock-data";
 
+export interface DemoCredential {
+  role: UserRole;
+  label: string;
+  userId: string;
+  email: string;
+  password: string;
+  name: string;
+  redirectPath: string;
+}
+
+export const DEMO_CREDENTIALS: DemoCredential[] = [
+  {
+    role: "pet_parent",
+    label: "Pet Parent",
+    userId: "u-customer-1",
+    email: "rohit@example.com",
+    password: "PetCare@123",
+    name: "Rohit Verma",
+    redirectPath: "/account",
+  },
+  {
+    role: "veterinarian",
+    label: "Veterinarian",
+    userId: "u-vet-1",
+    email: "dr.meera@indiranagarvet.demo",
+    password: "VetCare@123",
+    name: "Dr. Meera Nair (BVSc)",
+    redirectPath: "/provider",
+  },
+  {
+    role: "provider",
+    label: "Service Provider",
+    userId: "u-groomer-1",
+    email: "arjun@pawsomecare.com",
+    password: "Provider@123",
+    name: "Arjun Sharma (Pawsome Studio)",
+    redirectPath: "/provider",
+  },
+  {
+    role: "admin",
+    label: "Platform Admin",
+    userId: "u-admin-1",
+    email: "admin@petcarecompanion.in",
+    password: "Admin@123",
+    name: "Platform Administrator",
+    redirectPath: "/admin",
+  },
+];
+
 // In-memory persistent state for zero-config demonstration and immediate test runs
 class DataStore {
   private services: Service[] = [...initialServices];
   private groomers: Groomer[] = [...initialGroomers];
   private profiles: Profile[] = [...initialProfiles];
+  private passwords: Map<string, string> = new Map(
+    DEMO_CREDENTIALS.map((c) => [c.email.toLowerCase(), c.password])
+  );
   private customers: Customer[] = [...initialCustomers];
   private pets: Pet[] = [...initialPets];
   private healthRecords: HealthRecord[] = [...initialHealthRecords];
@@ -79,6 +131,88 @@ class DataStore {
 
   public getProfiles(): Profile[] {
     return this.profiles;
+  }
+
+  public authenticateWithCredentials(
+    email: string,
+    password: string
+  ): { profile: Profile; redirectPath: string } {
+    const normalized = email.trim().toLowerCase();
+    const expectedPassword = this.passwords.get(normalized);
+    const profile = this.profiles.find(
+      (p) => p.email.toLowerCase() === normalized
+    );
+
+    if (!profile || !expectedPassword || expectedPassword !== password) {
+      throw new Error(
+        "Invalid email or password. Use one of the demo credentials below or create a new account."
+      );
+    }
+
+    this.setSession(profile.role, profile.id);
+    const redirectPath =
+      profile.role === "admin"
+        ? "/admin"
+        : profile.role === "veterinarian" ||
+          profile.role === "provider" ||
+          profile.role === "groomer"
+        ? "/provider"
+        : "/account";
+
+    return { profile, redirectPath };
+  }
+
+  public registerAccount(input: {
+    fullName: string;
+    email: string;
+    phone: string;
+    city?: string;
+    password: string;
+    role: UserRole;
+  }): { profile: Profile; redirectPath: string } {
+    const normalized = input.email.trim().toLowerCase();
+    if (this.profiles.some((p) => p.email.toLowerCase() === normalized)) {
+      throw new Error("An account with this email already exists.");
+    }
+
+    const userId = `u-${Date.now()}`;
+    const newProfile: Profile = {
+      id: userId,
+      email: normalized,
+      full_name: input.fullName.trim(),
+      phone: input.phone.trim(),
+      role: input.role,
+      city: input.city?.trim() || "Bangalore",
+      created_at: new Date().toISOString(),
+    };
+
+    this.profiles.push(newProfile);
+    this.passwords.set(normalized, input.password);
+
+    if (input.role === "pet_parent" || input.role === "customer") {
+      this.customers.push({
+        id: `c-${Date.now()}`,
+        user_id: userId,
+        full_name: newProfile.full_name,
+        email: newProfile.email,
+        phone: newProfile.phone || "",
+        is_demo: true,
+        created_at: newProfile.created_at,
+      });
+    }
+
+    this.setSession(input.role, userId);
+
+    const redirectPath =
+      input.role === "admin"
+        ? "/admin"
+        : input.role === "veterinarian" ||
+          input.role === "provider" ||
+          input.role === "groomer"
+        ? "/provider"
+        : "/account/pets/new";
+
+    return { profile: newProfile, redirectPath };
   }
 
   public getServices(activeOnly = true): Service[] {
