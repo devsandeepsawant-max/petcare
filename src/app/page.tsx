@@ -1,17 +1,14 @@
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import { HeroCarousel } from "@/components/hero/HeroCarousel";
 import {
   Activity,
   Bell,
-  Calendar,
   FileText,
-  HeartPulse,
-  ShieldCheck,
   Sparkles,
   Stethoscope,
   ArrowRight,
-  CheckCircle2,
   MapPin,
   Star,
   Users,
@@ -66,117 +63,12 @@ export default function HomePage() {
     <>
       <Navbar />
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         {/* 1. HERO SECTION */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-sky-50 via-white to-slate-50 pt-12 pb-20 lg:pt-20 lg:pb-24 border-b border-slate-200/70">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              <div className="lg:col-span-7 space-y-6">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-teal-50 text-teal-800 text-xs font-semibold tracking-wide border border-teal-200">
-                  <HeartPulse className="w-3.5 h-3.5 text-teal-600" />
-                  <span>One Platform. Every Aspect of Your Pet&apos;s Care.</span>
-                </div>
-
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-serif font-bold text-slate-900 tracking-tight leading-[1.12]">
-                  Your Pet&apos;s Complete{" "}
-                  <span className="text-teal-600">Health & Care</span>{" "}
-                  Companion.
-                </h1>
-
-                <p className="text-lg text-slate-600 leading-relaxed max-w-2xl">
-                  Manage digital pet profiles, track vaccinations and medications,
-                  explore a chronological Pet Health Timeline, book trusted vets and
-                  groomers, and get record-aware guidance from an AI Pet Care Assistant.
-                </p>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
-                  <Link
-                    href="/account/timeline"
-                    className="flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-soft hover:shadow-hover transition-all"
-                  >
-                    <Activity className="w-4 h-4" />
-                    <span>Explore Pet Health Timeline</span>
-                  </Link>
-
-                  <Link
-                    href="/account"
-                    className="flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white border border-slate-200 text-slate-800 font-semibold text-sm hover:bg-slate-50 transition-colors shadow-sm"
-                  >
-                    <span>Open Pet Parent Hub</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-
-                  <Link
-                    href="/marketplace"
-                    className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 font-semibold text-sm hover:bg-sky-100 transition-colors"
-                  >
-                    <span>Find Services</span>
-                  </Link>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-200">
-                  <div>
-                    <div className="text-xl sm:text-2xl font-bold font-serif text-teal-700">
-                      Unified
-                    </div>
-                    <div className="text-xs text-slate-500 font-medium">
-                      Health Timeline
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xl sm:text-2xl font-bold font-serif text-teal-700">
-                      Smart
-                    </div>
-                    <div className="text-xs text-slate-500 font-medium">
-                      Vaccine Reminders
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xl sm:text-2xl font-bold font-serif text-teal-700">
-                      RLS-Secured
-                    </div>
-                    <div className="text-xs text-slate-500 font-medium">
-                      Private Pet Vault
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Hero Visual Card */}
-              <div className="lg:col-span-5">
-                <div className="relative bg-white p-4 rounded-3xl shadow-hover border border-slate-200">
-                  <div className="aspect-[4/3] rounded-2xl overflow-hidden relative">
-                    <img
-                      src="https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&q=80&w=900"
-                      alt="Happy healthy dogs"
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
-                          Milo • Shih Tzu (6.2 kg)
-                        </div>
-                        <div className="text-[11px] text-teal-700 font-medium flex items-center gap-1 mt-0.5">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Rabies & DHPPi Up-to-Date
-                        </div>
-                      </div>
-                      <Link
-                        href="/account/timeline"
-                        className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-teal-600 text-white"
-                      >
-                        Timeline →
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        <HeroCarousel />
 
         {/* 2. CORE PLATFORM CAPABILITIES */}
-        <section className="py-16 lg:py-20 bg-white">
+        <section id="features" className="py-16 lg:py-20 bg-white scroll-mt-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
               <span className="text-xs font-bold uppercase tracking-wider text-teal-600">
