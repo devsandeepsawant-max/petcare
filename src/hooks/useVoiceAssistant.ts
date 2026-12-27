@@ -6,6 +6,10 @@ import {
   ContextualFormType,
   queryPetCareAI,
 } from "@/services/petCareAIService";
+import {
+  normalizeSpokenTranscript,
+  pickBestSpeechAlternative,
+} from "@/lib/ai/speech-normalizer";
 
 export type AssistantState =
   | "CLOSED"
@@ -258,7 +262,13 @@ export function useVoiceAssistant() {
       return;
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
     mediaStreamRef.current = stream;
 
     const AudioCtx =
@@ -341,28 +351,60 @@ export function useVoiceAssistant() {
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRec();
-    recognition.lang = "en-IN";
+    recognition.lang =
+      typeof navigator !== "undefined" && navigator.language?.startsWith("en")
+        ? navigator.language
+        : "en-IN";
+    recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 5;
 
     let finalTranscript = "";
     let latestTranscript = "";
+    let silenceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearSilenceTimer = () => {
+      if (silenceTimer) {
+        clearTimeout(silenceTimer);
+        silenceTimer = null;
+      }
+    };
+
+    const scheduleAutoSubmit = () => {
+      clearSilenceTimer();
+      silenceTimer = setTimeout(() => {
+        if (recognitionRef.current === recognition) {
+          try {
+            recognition.stop();
+          } catch {
+            // ignore
+          }
+        }
+      }, 1400);
+    };
 
     recognition.onresult = (event: any) => {
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const chunk = event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          finalTranscript += chunk + " ";
+        const resultItem = event.results[i];
+        if (resultItem.isFinal) {
+          const best = pickBestSpeechAlternative(resultItem);
+          finalTranscript += best + " ";
         } else {
-          interim += chunk;
+          interim += resultItem[0]?.transcript || "";
         }
       }
-      latestTranscript = (finalTranscript + interim).trim();
+      latestTranscript = normalizeSpokenTranscript(
+        (finalTranscript + interim).trim()
+      );
       setInputText(latestTranscript);
+      if (latestTranscript.length > 0) {
+        scheduleAutoSubmit();
+      }
     };
 
     recognition.onerror = (event: any) => {
+      clearSilenceTimer();
       isListeningLockRef.current = false;
       stopAudioMonitor();
       if (event.error === "not-allowed") {
@@ -381,9 +423,12 @@ export function useVoiceAssistant() {
     };
 
     recognition.onend = () => {
+      clearSilenceTimer();
       isListeningLockRef.current = false;
       stopAudioMonitor();
-      const spoken = (finalTranscript.trim() || latestTranscript).trim();
+      const spoken = normalizeSpokenTranscript(
+        (finalTranscript.trim() || latestTranscript).trim()
+      );
       if (spoken) {
         submitQueryRef.current(spoken, true);
       } else {

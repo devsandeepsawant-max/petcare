@@ -9,6 +9,10 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { FormattedResponse } from "@/components/voice-assistant/FormattedResponse";
 import {
+  normalizeSpokenTranscript,
+  pickBestSpeechAlternative,
+} from "@/lib/ai/speech-normalizer";
+import {
   Sparkles,
   Send,
   ShieldAlert,
@@ -216,12 +220,24 @@ export default function AIAssistantPage() {
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRec();
-    recognition.lang = "en-IN";
+    recognition.lang =
+      typeof navigator !== "undefined" && navigator.language?.startsWith("en")
+        ? navigator.language
+        : "en-IN";
+    recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 5;
 
     let finalSpoken = "";
     let latestSpoken = "";
+    let silenceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearSilence = () => {
+      if (silenceTimer) {
+        clearTimeout(silenceTimer);
+        silenceTimer = null;
+      }
+    };
 
     recognition.onstart = () => {
       setIsListening(true);
@@ -231,18 +247,29 @@ export default function AIAssistantPage() {
     recognition.onresult = (event: any) => {
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          finalSpoken += transcript + " ";
+        const resultItem = event.results[i];
+        if (resultItem.isFinal) {
+          finalSpoken += pickBestSpeechAlternative(resultItem) + " ";
         } else {
-          interim += transcript;
+          interim += resultItem[0]?.transcript || "";
         }
       }
-      latestSpoken = (finalSpoken + interim).trim();
+      latestSpoken = normalizeSpokenTranscript((finalSpoken + interim).trim());
       setInterimTranscript(latestSpoken);
+      if (latestSpoken.length > 0) {
+        clearSilence();
+        silenceTimer = setTimeout(() => {
+          try {
+            recognition.stop();
+          } catch {
+            // ignore
+          }
+        }, 1400);
+      }
     };
 
     recognition.onerror = (event: any) => {
+      clearSilence();
       setIsListening(false);
       if (event.error === "not-allowed") {
         setVoiceError(
@@ -254,8 +281,11 @@ export default function AIAssistantPage() {
     };
 
     recognition.onend = () => {
+      clearSilence();
       setIsListening(false);
-      const query = (finalSpoken.trim() || latestSpoken).trim();
+      const query = normalizeSpokenTranscript(
+        (finalSpoken.trim() || latestSpoken).trim()
+      );
       if (query) {
         sendMessage(query, true);
       }

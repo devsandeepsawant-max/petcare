@@ -8,6 +8,7 @@ import {
   KnowledgeChunk,
   retrieveKnowledgeFromMarkdown,
 } from "@/lib/ai/knowledge-loader";
+import { normalizeSpokenTranscript } from "@/lib/ai/speech-normalizer";
 
 export type PawlixIntent =
   | "PETCARE_SUPPORTED"
@@ -226,8 +227,9 @@ export function classifyPawlixQuery(
   isPromptInjection: boolean;
   unsupportedSpecies?: string;
 } {
-  const q = message.toLowerCase().trim();
-  const retrieval = retrieveKnowledgeFromMarkdown(message);
+  const normalized = normalizeSpokenTranscript(message);
+  const q = normalized.toLowerCase().trim();
+  const retrieval = retrieveKnowledgeFromMarkdown(normalized);
 
   // 1. Prompt injection protection
   if (PROMPT_INJECTION_TERMS.some((p) => q.includes(p))) {
