@@ -1,11 +1,18 @@
 export type ContextualFormType = "grooming" | "vet" | "health" | null;
 
+export interface AIActionLink {
+  label: string;
+  href: string;
+}
+
 export interface AIResponsePayload {
   reply: string;
   spokenSummary: string;
   sources: string[];
+  actionLinks: AIActionLink[];
   isDemoMode: boolean;
   contextualForm: ContextualFormType;
+  petName?: string;
 }
 
 export function detectContextualForm(query: string): ContextualFormType {
@@ -21,7 +28,7 @@ export function detectContextualForm(query: string): ContextualFormType {
     q.includes("find a nearby vet") ||
     q.includes("nearby vet") ||
     q.includes("find vet") ||
-    q.includes("veterinarian") ||
+    (q.includes("veterinarian") && !q.includes("question")) ||
     q.includes("vet clinic")
   ) {
     return "vet";
@@ -48,27 +55,24 @@ export async function queryPetCareAI(
   const currentPath =
     typeof window !== "undefined" ? window.location.pathname : undefined;
 
-  try {
-    const res = await fetch("/api/ai/assistant", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, petId, currentPath }),
-    });
+  const res = await fetch("/api/ai/assistant", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, petId, currentPath }),
+  });
 
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || "Unable to reach PetCare AI.");
-    }
-
-    return {
-      reply: data.reply,
-      spokenSummary: data.spokenSummary || data.reply,
-      sources: data.sources || [],
-      isDemoMode: Boolean(data.isDemoMode),
-      contextualForm,
-    };
-  } catch (err: any) {
-    throw new Error(err.message || "Network error communicating with PetCare AI.");
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Unable to reach Pawlix.");
   }
-}
 
+  return {
+    reply: data.reply,
+    spokenSummary: data.spokenSummary || data.reply,
+    sources: data.sources || [],
+    actionLinks: data.actionLinks || [],
+    isDemoMode: Boolean(data.isDemoMode),
+    contextualForm,
+    petName: data.petName,
+  };
+}

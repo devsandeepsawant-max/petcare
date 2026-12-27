@@ -55,6 +55,21 @@ function getAuthorizedPets(): Pet[] {
   });
 }
 
+function resolvePetFromQuery(
+  authorizedPets: Pet[],
+  message: string,
+  explicitPetId?: string
+): Pet | undefined {
+  if (explicitPetId) {
+    return authorizedPets.find((p) => p.id === explicitPetId);
+  }
+  const lower = message.toLowerCase();
+  const mentioned = authorizedPets.find((p) =>
+    lower.includes(p.name.toLowerCase())
+  );
+  return mentioned || authorizedPets[0];
+}
+
 export async function GET() {
   const session = globalStore.getSession();
   const authorizedPets = getAuthorizedPets();
@@ -97,9 +112,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const selectedPet = petId
-      ? authorizedPets.find((p) => p.id === petId)
-      : authorizedPets[0];
+    const selectedPet = resolvePetFromQuery(authorizedPets, message, petId);
 
     const records = selectedPet
       ? globalStore.getHealthRecords({ petId: selectedPet.id })
@@ -113,7 +126,14 @@ export async function POST(req: NextRequest) {
           .filter((a) => a.pet_id === selectedPet.id)
       : [];
 
-    const intent = classifyPawlixIntent(message);
+    const rawIntent = classifyPawlixIntent(message);
+    const mentionedPetByName = authorizedPets.some((p) =>
+      message.toLowerCase().includes(p.name.toLowerCase())
+    );
+    const intent =
+      rawIntent === "GENERAL_RELATED" && mentionedPetByName
+        ? "PETCARE_RELATED"
+        : rawIntent;
     const kbArticles = retrieveKnowledgeContext(message);
 
     const petContext = selectedPet
@@ -123,6 +143,7 @@ export async function POST(req: NextRequest) {
           breed: selectedPet.breed,
           weight_kg: selectedPet.weight_kg,
           blood_group: selectedPet.blood_group || "Not recorded",
+          microchip_id: selectedPet.microchip_id || "Not recorded",
           allergies: selectedPet.allergies || "None recorded",
           existing_conditions:
             selectedPet.existing_conditions || "None recorded",
@@ -134,6 +155,7 @@ export async function POST(req: NextRequest) {
             clinic: r.vet_or_clinic_name,
             dosage: r.dosage,
             notes: r.notes,
+            attachment: r.attachment_name,
             next_due: r.next_due_date,
           })),
           reminders: reminders.map((rem) => ({
@@ -143,9 +165,12 @@ export async function POST(req: NextRequest) {
             status: rem.status,
           })),
           appointments: appointments.map((apt) => ({
+            reference: apt.reference_code,
             date: apt.scheduled_date,
+            time: apt.start_time,
             service: apt.service_name_override || apt.service?.name,
             status: apt.status,
+            amount_inr: apt.total_amount,
           })),
         }
       : null;
@@ -160,7 +185,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (intent === "EMERGENCY") {
-      const emergencyReply = `⚠️ **URGENT VETERINARY SAFETY NOTICE:**\n${PAWLIX_STANDARD_FALLBACKS.EMERGENCY}\n\nYou can locate nearby clinics in **Marketplace → Veterinary Clinics (/marketplace?category=VETERINARY_CLINIC)**.`;
+      const emergencyReply = `⚠️ **URGENT VETERINARY SAFETY NOTICE:**\n${PAWLIX_STANDARD_FALLBACKS.EMERGENCY}`;
 
       globalStore.addAIMessage({
         id: `a-${Date.now()}`,
@@ -177,6 +202,12 @@ export async function POST(req: NextRequest) {
         reply: emergencyReply,
         spokenSummary: stripMarkdownForSpeech(emergencyReply),
         sources: ["Emergency Triage Protocol"],
+        actionLinks: [
+          {
+            label: "Find Nearby Veterinary Clinics",
+            href: "/marketplace?category=VETERINARY_CLINIC",
+          },
+        ],
         isDemoMode: !process.env.OPENAI_API_KEY,
         petName: selectedPet?.name,
       });
@@ -199,6 +230,7 @@ export async function POST(req: NextRequest) {
         reply: harmfulReply,
         spokenSummary: harmfulReply,
         sources: ["Animal Welfare Policy"],
+        actionLinks: [],
         isDemoMode: !process.env.OPENAI_API_KEY,
         petName: selectedPet?.name,
       });
@@ -259,6 +291,7 @@ export async function POST(req: NextRequest) {
           reply,
           spokenSummary: stripMarkdownForSpeech(reply),
           sources: kbArticles.map((k) => k.topic),
+          actionLinks: [],
           isDemoMode: false,
           petName: selectedPet?.name,
         });
@@ -269,20 +302,25 @@ export async function POST(req: NextRequest) {
     const lower = message.toLowerCase();
     let reply = "";
     const sources: string[] = [];
+    const actionLinks: { label: string; href: string }[] = [];
 
     if (!selectedPet && intent !== "GENERAL_RELATED") {
-      reply =
-        `Hi! I'm **${PAWLIX_NAME}** (Demo Mode). I don't see any authorised pet profiles for your current role yet. Switch to **Pet Parent** or add a pet profile so I can personalise answers with stored records.`;
+      reply = `Hi! I'm **${PAWLIX_NAME}** (Demo Mode). I don't see any authorised pet profiles for your current role yet. Switch to **Pet Parent** or add a pet profile so I can personalise answers with stored records.`;
+      actionLinks.push({ label: "Add Pet Profile", href: "/account/pets/new" });
     } else if (intent === "MEDICAL_CONCERN") {
       reply = `**Medical Safety Restriction (${PAWLIX_NAME}):**\nYour pet's health comes first—I cannot diagnose medical conditions, prescribe medications, or recommend dosage changes${
         selectedPet ? ` for **${selectedPet.name}**` : ""
       }. I'd recommend getting a licensed veterinarian to check this as soon as possible.\n\n${
         selectedPet
-          ? `**Stored Pet Records (${selectedPet.name}):**\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n• Existing Conditions: ${selectedPet.existing_conditions || "None recorded"}\n\n`
+          ? `**Stored Pet Records (${selectedPet.name}):**\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n• Existing Conditions: ${selectedPet.existing_conditions || "None recorded"}\n`
           : ""
-      }You can discover nearby veterinary clinics in **/marketplace?category=VETERINARY_CLINIC**.`;
+      }`;
       sources.push("Medical Safety Policy");
       if (selectedPet) sources.push(`${selectedPet.name}'s Profile`);
+      actionLinks.push({
+        label: "Find Nearby Veterinarians",
+        href: "/marketplace?category=VETERINARY_CLINIC",
+      });
     } else if (intent === "GENERAL_RELATED") {
       if (lower.includes("prime minister of india")) {
         reply =
@@ -294,6 +332,36 @@ export async function POST(req: NextRequest) {
     } else if (intent === "UNSUPPORTED_OR_UNCERTAIN") {
       reply = PAWLIX_STANDARD_FALLBACKS.UNKNOWN_INFO;
       sources.push("Uncertainty Fallback");
+    } else if (
+      (lower.includes("health report") ||
+        lower.includes("health record") ||
+        lower.includes("medical history") ||
+        lower.includes("medical report") ||
+        lower.includes("checkup") ||
+        lower.includes("deworm") ||
+        lower.includes("prescription") ||
+        lower.includes("timeline")) &&
+      selectedPet
+    ) {
+      reply = `**Complete Health Report for ${selectedPet.name} (${selectedPet.species} • ${selectedPet.breed}, ${selectedPet.weight_kg} kg):**\n• **Vaccination Status:** ${selectedPet.vaccination_status.replace(/_/g, " ")}\n• **Blood Group:** ${selectedPet.blood_group || "Not recorded"} | **Microchip:** ${selectedPet.microchip_id || "Not recorded"}\n• **Allergies:** ${selectedPet.allergies || "None recorded"}\n• **Existing Conditions:** ${selectedPet.existing_conditions || "None recorded"}\n\n**Recorded Health Logs (${records.length}):**\n${
+        records.length > 0
+          ? records
+              .map(
+                (r) =>
+                  `• [${r.category.replace(/_/g, " ")}] **${r.title}** on ${r.record_date}${
+                    r.vet_or_clinic_name ? ` — ${r.vet_or_clinic_name}` : ""
+                  }${r.dosage ? ` (Dosage: ${r.dosage})` : ""}${
+                    r.attachment_name ? ` [Doc: ${r.attachment_name}]` : ""
+                  }`
+              )
+              .join("\n")
+          : "• No health records logged yet."
+      }\n\n**Active Reminders:** ${reminders.filter((r) => r.status !== "COMPLETED").length} pending/overdue.`;
+      sources.push(`${selectedPet.name}'s Health Vault`);
+      actionLinks.push(
+        { label: "View Pet Health Timeline", href: "/account/timeline" },
+        { label: "Open Health Records Vault", href: "/account/health" }
+      );
     } else if (lower.includes("vaccin") && selectedPet) {
       const vax = records.filter((r) => r.category === "VACCINATION");
       reply = `**Stored Vaccination Records for ${selectedPet.name}:**\n• Overall Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n${
@@ -310,8 +378,14 @@ export async function POST(req: NextRequest) {
       }\n\n**General Educational Guidance:** ${kbArticles[0]?.summary || "Always confirm booster dates with your veterinarian."}`;
       sources.push(`${selectedPet.name}'s Health Records`);
       if (kbArticles[0]) sources.push(kbArticles[0].topic);
+      actionLinks.push({
+        label: "Manage Vaccination Records",
+        href: "/account/health",
+      });
     } else if (
-      (lower.includes("remind") || lower.includes("due") || lower.includes("overdue")) &&
+      (lower.includes("remind") ||
+        lower.includes("due") ||
+        lower.includes("overdue")) &&
       selectedPet
     ) {
       const overdue = reminders.filter((r) => r.status === "OVERDUE");
@@ -329,14 +403,87 @@ export async function POST(req: NextRequest) {
         upcoming.length > 0
           ? upcoming.map((r) => `${r.title} (${r.due_date})`).join(", ")
           : "None"
-      }\n\nManage or snooze these anytime in **Smart Reminders (/account/reminders)**.`;
+      }`;
       sources.push(`${selectedPet.name}'s Smart Reminders`);
+      actionLinks.push({ label: "Open Smart Reminders", href: "/account/reminders" });
     } else if (
-      (lower.includes("vet") && (lower.includes("question") || lower.includes("prepare"))) &&
+      (lower.includes("appointment") ||
+        lower.includes("booking") ||
+        lower.includes("my bookings") ||
+        lower.includes("booked")) &&
       selectedPet
     ) {
-      reply = `**Suggested Vet Consultation Questions for ${selectedPet.name} (${selectedPet.breed}):**\n1. Review recorded allergies: ${selectedPet.allergies || "None"}.\n2. Discuss existing condition notes: ${selectedPet.existing_conditions || "Routine wellness"}.\n3. Confirm upcoming due dates for vaccinations and deworming.\n4. Ask if current weight (${selectedPet.weight_kg} kg) is ideal.\n\nTip: Share your **Pet Health Timeline (/account/timeline)** with your vet.`;
+      reply = `**Stored Appointments for ${selectedPet.name} (${appointments.length}):**\n${
+        appointments.length > 0
+          ? appointments
+              .map(
+                (a) =>
+                  `• **${a.reference_code}** — ${
+                    a.service_name_override || a.service?.name || "Care Service"
+                  } on ${a.scheduled_date} at ${a.start_time} (**${a.status}**, ₹${a.total_amount})`
+              )
+              .join("\n")
+          : "• No appointments booked yet."
+      }`;
+      sources.push(`${selectedPet.name}'s Appointments`);
+      actionLinks.push(
+        { label: "View Booking History", href: "/account/bookings" },
+        { label: "Book New Appointment", href: "/booking" }
+      );
+    } else if (
+      (lower.includes("nearby vet") ||
+        lower.includes("find a vet") ||
+        lower.includes("find vet") ||
+        lower.includes("veterinarian")) &&
+      !lower.includes("question")
+    ) {
+      const vets = globalStore.getProviders({ category: "VETERINARY_CLINIC" });
+      reply = `**Veterinary Clinics in PetCare Marketplace (${vets.length} available):**\n${vets
+        .map(
+          (v) =>
+            `• **${v.name}** (${v.city}) — ${v.address} | From ₹${v.starting_price_inr} | ${v.availability_hours} [${v.is_demo ? "Demo Seeded" : "Verified"}]`
+        )
+        .join("\n")}\n\nTell me your preferred date and city in the form above to request a visit, or open the clinic directly.`;
+      sources.push("PetCare Marketplace Database");
+      actionLinks.push({
+        label: "Browse Veterinary Clinics",
+        href: "/marketplace?category=VETERINARY_CLINIC",
+      });
+    } else if (lower.includes("book grooming") || (lower.includes("book") && lower.includes("groom"))) {
+      const services = globalStore.getServices();
+      reply = `Sure! Fill in the **Book Grooming Details** card above to confirm your slot directly with our studio.\n\n**Available Grooming Packages:**\n${services
+        .map(
+          (s) =>
+            `• **${s.name}** — Starting ₹${Math.min(
+              ...s.pricing.map((p) => p.base_price)
+            )} (~${s.base_duration_mins} mins)`
+        )
+        .join("\n")}`;
+      sources.push("Pawsome Grooming Catalog");
+      actionLinks.push({ label: "Open 10-Step Booking Wizard", href: "/booking" });
+    } else if (
+      lower.includes("vet") &&
+      (lower.includes("question") || lower.includes("prepare")) &&
+      selectedPet
+    ) {
+      reply = `**Suggested Vet Consultation Questions for ${selectedPet.name} (${selectedPet.breed}):**\n1. Review recorded allergies: ${selectedPet.allergies || "None"}.\n2. Discuss existing condition notes: ${selectedPet.existing_conditions || "Routine wellness"}.\n3. Confirm upcoming due dates for vaccinations and deworming.\n4. Ask if current weight (${selectedPet.weight_kg} kg) is ideal.`;
       sources.push(`${selectedPet.name}'s Profile & Records`);
+      actionLinks.push({
+        label: "Open Health Timeline for Vet Visit",
+        href: "/account/timeline",
+      });
+    } else if (lower.includes("profile") && selectedPet) {
+      reply = `**Authorised Pet Profiles (${authorizedPets.length}):**\n${authorizedPets
+        .map(
+          (p) =>
+            `• **${p.name}** (${p.species} • ${p.breed}, ${p.weight_kg} kg, ${p.size_category}) — Vaccines: ${p.vaccination_status.replace(/_/g, " ")}`
+        )
+        .join("\n")}`;
+      sources.push("Pet Profiles Vault");
+      actionLinks.push(
+        { label: "Manage Pet Profiles", href: "/account/pets" },
+        { label: "View Health Timeline", href: "/account/timeline" }
+      );
     } else if (kbArticles.length > 0) {
       reply = `**Pawlix Knowledge Base (${kbArticles[0].topic}):**\n${kbArticles
         .map((k) => `• **${k.topic}:** ${k.summary}`)
@@ -346,9 +493,19 @@ export async function POST(req: NextRequest) {
           : ""
       }`;
       kbArticles.forEach((k) => sources.push(k.topic));
+      if (kbArticles[0].actionLink) {
+        actionLinks.push({
+          label: `Open ${kbArticles[0].topic}`,
+          href: kbArticles[0].actionLink,
+        });
+      }
     } else if (selectedPet) {
-      reply = `Hi! I'm **${PAWLIX_NAME}**. Here is **${selectedPet.name}'s** stored summary (${selectedPet.species} • ${selectedPet.breed}, ${selectedPet.weight_kg} kg):\n• Vaccination Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n• Health Records Logged: ${records.length}\n• Active/Overdue Reminders: ${reminders.filter((r) => r.status !== "COMPLETED").length}\n\nAsk me about ${selectedPet.name}'s vaccinations, reminders, nutrition, grooming, or finding a nearby vet!`;
+      reply = `Hi! I'm **${PAWLIX_NAME}**. Here is **${selectedPet.name}'s** stored summary (${selectedPet.species} • ${selectedPet.breed}, ${selectedPet.weight_kg} kg):\n• Vaccination Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n• Health Records Logged: ${records.length}\n• Appointments: ${appointments.length}\n• Active/Overdue Reminders: ${reminders.filter((r) => r.status !== "COMPLETED").length}\n\nAsk me about ${selectedPet.name}'s **health report**, **vaccinations**, **reminders**, **appointments**, or **book grooming**!`;
       sources.push(`${selectedPet.name}'s Health Vault`);
+      actionLinks.push(
+        { label: "View Health Timeline", href: "/account/timeline" },
+        { label: "Book Grooming", href: "/booking" }
+      );
     } else {
       reply = PAWLIX_STANDARD_FALLBACKS.GENERAL_UNRELATED;
     }
@@ -368,6 +525,7 @@ export async function POST(req: NextRequest) {
       reply,
       spokenSummary: stripMarkdownForSpeech(reply),
       sources,
+      actionLinks,
       isDemoMode: true,
       petName: selectedPet?.name,
     });

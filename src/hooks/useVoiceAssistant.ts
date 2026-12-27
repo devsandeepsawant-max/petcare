@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AIActionLink,
   ContextualFormType,
   queryPetCareAI,
 } from "@/services/petCareAIService";
@@ -20,6 +21,7 @@ export interface AssistantMessage {
   content: string;
   spokenSummary?: string;
   sources?: string[];
+  actionLinks?: AIActionLink[];
 }
 
 const BAND_COUNT = 24;
@@ -214,6 +216,7 @@ export function useVoiceAssistant() {
           content: result.reply,
           spokenSummary: result.spokenSummary,
           sources: result.sources,
+          actionLinks: result.actionLinks,
         };
         setMessages((prev) => [...prev, aiMsg]);
 
@@ -399,6 +402,35 @@ export function useVoiceAssistant() {
     setState("IDLE");
   }, []);
 
+  const addBookingConfirmation = useCallback(
+    (booking: {
+      referenceCode: string;
+      petName: string;
+      serviceName: string;
+      date: string;
+      time: string;
+      totalAmount: number;
+    }) => {
+      const confirmText = `**Booking Confirmed!**\n• Reference: **${booking.referenceCode}**\n• Pet: **${booking.petName}**\n• Service: ${booking.serviceName}\n• Date & Time: ${booking.date} at ${booking.time}\n• Estimated Total: ₹${booking.totalAmount}`;
+      const spoken = `Your booking for ${booking.petName} is confirmed! Reference code is ${booking.referenceCode}, on ${booking.date} at ${booking.time}.`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-book-${Date.now()}`,
+          role: "assistant",
+          content: confirmText,
+          spokenSummary: spoken,
+          actionLinks: [
+            { label: "View Booking History", href: "/account/bookings" },
+            { label: "View Pet Health Timeline", href: "/account/timeline" },
+          ],
+        },
+      ]);
+      if (ttsSupported) speakResponse(spoken);
+    },
+    [ttsSupported, speakResponse]
+  );
+
   return {
     state,
     inputText,
@@ -419,6 +451,7 @@ export function useVoiceAssistant() {
     startListening,
     stopSpeaking,
     submitQuery,
+    addBookingConfirmation,
     retryFromError,
   };
 }

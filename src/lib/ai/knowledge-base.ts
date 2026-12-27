@@ -272,7 +272,18 @@ export function classifyPawlixIntent(query: string): PawlixIntentCategory {
     q.includes("dashboard") ||
     q.includes("marketplace") ||
     q.includes("reminder") ||
-    q.includes("upload")
+    q.includes("upload") ||
+    q.includes("health report") ||
+    q.includes("health record") ||
+    q.includes("medical history") ||
+    q.includes("medical report") ||
+    q.includes("appointment") ||
+    q.includes("booking") ||
+    q.includes("booked") ||
+    q.includes("checkup") ||
+    q.includes("prescription") ||
+    q.includes("vaccin") ||
+    q.includes("deworm")
   ) {
     return "APPLICATION_RELATED";
   }

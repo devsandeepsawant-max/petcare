@@ -4,57 +4,144 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { Calendar, Stethoscope, HeartPulse, X, Check } from "lucide-react";
 import { ContextualFormType } from "@/services/petCareAIService";
+import globalStore from "@/lib/data/store";
+
+export interface BookingConfirmedPayload {
+  referenceCode: string;
+  petName: string;
+  serviceName: string;
+  date: string;
+  time: string;
+  totalAmount: number;
+}
 
 export function ContextualForm({
   formType,
   onClose,
   onSubmitSummary,
+  onBookingConfirmed,
 }: {
   formType: ContextualFormType;
   onClose: () => void;
   onSubmitSummary: (summaryPrompt: string) => void;
+  onBookingConfirmed?: (booking: BookingConfirmedPayload) => void;
 }) {
-  // Grooming fields
-  const [petName, setPetName] = useState("");
-  const [petType, setPetType] = useState("Dog");
-  const [breed, setBreed] = useState("");
-  const [groomingService, setGroomingService] = useState("Full Grooming");
+  const pets = globalStore.getAllPets();
+  const services = globalStore.getServices();
+  const customer = globalStore.getCustomers()[0];
+
+  const [selectedPetId, setSelectedPetId] = useState(pets[0]?.id || "");
+  const [selectedServiceId, setSelectedServiceId] = useState(
+    services[1]?.id || services[0]?.id || ""
+  );
   const [date, setDate] = useState(
     new Date(Date.now() + 86400000).toISOString().split("T")[0]
   );
-  const [time, setTime] = useState("10:00 AM");
+  const [time, setTime] = useState("10:00");
   const [location, setLocation] = useState("Bangalore");
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
 
   // Vet fields
+  const [petType, setPetType] = useState("Dog");
   const [consultType, setConsultType] = useState("General Checkup");
 
   // Health query fields
+  const [petNameInput, setPetNameInput] = useState(pets[0]?.name || "");
   const [petAge, setPetAge] = useState("");
   const [symptoms, setSymptoms] = useState("");
   const [duration, setDuration] = useState("");
 
   if (!formType) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
+
     if (formType === "grooming") {
+      const pet = pets.find((p) => p.id === selectedPetId) || pets[0];
+      const service =
+        services.find((s) => s.id === selectedServiceId) || services[0];
+      if (!pet || !service || !customer) {
+        setFormError("Please add a pet profile first before booking.");
+        return;
+      }
+
+      const tier =
+        service.pricing.find((p) => p.pet_size === pet.size_category) ||
+        service.pricing[0];
+      const durationMins = tier.estimated_duration_mins || 60;
+      const [h, m] = time.split(":").map(Number);
+      const endTotal = h * 60 + m + durationMins;
+      const endTime = `${Math.floor(endTotal / 60)
+        .toString()
+        .padStart(2, "0")}:${(endTotal % 60).toString().padStart(2, "0")}`;
+
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customerId: customer.id,
+            petId: pet.id,
+            serviceId: service.id,
+            scheduledDate: date,
+            startTime: time,
+            endTime,
+            petSize: pet.size_category,
+            basePrice: tier.base_price,
+            addonsTotal: 0,
+            totalAmount: tier.base_price,
+            specialInstructions: `Booked via Pawlix Voice Assistant (${location})`,
+            paymentMethod: "UPI",
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setFormError(
+            data.error || "That slot is already booked. Please pick another time."
+          );
+          setSubmitting(false);
+          return;
+        }
+
+        if (onBookingConfirmed) {
+          onBookingConfirmed({
+            referenceCode: data.appointment.reference_code,
+            petName: pet.name,
+            serviceName: service.name,
+            date,
+            time,
+            totalAmount: tier.base_price,
+          });
+        }
+        onClose();
+      } catch {
+        setFormError("Network error creating booking. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (formType === "vet") {
       onSubmitSummary(
-        `Grooming request for ${petName || "my pet"} (${petType}, ${
-          breed || "Mixed"
-        }): ${groomingService} on ${date} at ${time} in ${location}.`
+        `Find a nearby vet in ${location} for my ${petType} (${consultType}) on ${date}.`
       );
-    } else if (formType === "vet") {
+      onClose();
+      return;
+    }
+
+    if (formType === "health") {
       onSubmitSummary(
-        `Find a veterinarian in ${location} for my ${petType} (${consultType}) on ${date}.`
-      );
-    } else if (formType === "health") {
-      onSubmitSummary(
-        `Health question for ${petName || "my pet"} (Age: ${
+        `Health question for ${petNameInput || "my pet"} (Age: ${
           petAge || "unknown"
         }): Symptoms: ${symptoms}. Duration: ${duration}.`
       );
+      onClose();
     }
-    onClose();
   };
 
   return (
@@ -62,15 +149,21 @@ export function ContextualForm({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 12 }}
-      className="w-full max-w-2xl mx-auto rounded-2xl bg-slate-900/75 backdrop-blur-xl border border-cyan-400/30 p-4 sm:p-5 shadow-[0_0_30px_rgba(34,211,238,0.15)] text-left"
+      className="w-full max-w-2xl mx-auto rounded-2xl bg-slate-900/80 backdrop-blur-xl border border-cyan-400/35 p-4 sm:p-5 shadow-[0_0_30px_rgba(34,211,238,0.18)] text-left"
     >
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2 text-xs font-bold text-cyan-200 uppercase tracking-wider">
-          {formType === "grooming" && <Calendar className="w-4 h-4 text-cyan-400" />}
-          {formType === "vet" && <Stethoscope className="w-4 h-4 text-cyan-400" />}
-          {formType === "health" && <HeartPulse className="w-4 h-4 text-cyan-400" />}
+          {formType === "grooming" && (
+            <Calendar className="w-4 h-4 text-cyan-400" />
+          )}
+          {formType === "vet" && (
+            <Stethoscope className="w-4 h-4 text-cyan-400" />
+          )}
+          {formType === "health" && (
+            <HeartPulse className="w-4 h-4 text-cyan-400" />
+          )}
           <span>
-            {formType === "grooming" && "Book Grooming Details"}
+            {formType === "grooming" && "Confirm Grooming Booking"}
             {formType === "vet" && "Find a Veterinarian"}
             {formType === "health" && "Pet Health Context"}
           </span>
@@ -85,104 +178,81 @@ export function ContextualForm({
         </button>
       </div>
 
+      {formError && (
+        <div className="mb-3 p-2.5 rounded-xl bg-rose-950/70 border border-rose-400/40 text-xs text-rose-200">
+          {formError}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-3 text-xs">
         {formType === "grooming" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label htmlFor="cf-pet-name" className="text-slate-300 block mb-1">
-                Pet Name
+              <label htmlFor="cf-pet-select" className="text-slate-300 block mb-1">
+                Select Pet
               </label>
-              <input
-                id="cf-pet-name"
-                type="text"
-                required
-                value={petName}
-                onChange={(e) => setPetName(e.target.value)}
-                placeholder="e.g. Milo"
-                className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-400"
-              />
+              <select
+                id="cf-pet-select"
+                value={selectedPetId}
+                onChange={(e) => setSelectedPetId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white"
+              >
+                {pets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.breed} • {p.size_category})
+                  </option>
+                ))}
+              </select>
             </div>
-            <div>
-              <label htmlFor="cf-pet-type" className="text-slate-300 block mb-1">
-                Pet Type &amp; Breed
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                <select
-                  id="cf-pet-type"
-                  value={petType}
-                  onChange={(e) => setPetType(e.target.value)}
-                  className="px-2 py-2 rounded-xl bg-slate-900 border border-white/15 text-white"
-                >
-                  <option value="Dog">Dog</option>
-                  <option value="Cat">Cat</option>
-                </select>
-                <input
-                  aria-label="Breed"
-                  type="text"
-                  value={breed}
-                  onChange={(e) => setBreed(e.target.value)}
-                  placeholder="Breed"
-                  className="px-2.5 py-2 rounded-xl bg-white/10 border border-white/15 text-white placeholder:text-slate-400"
-                />
-              </div>
-            </div>
+
             <div>
               <label htmlFor="cf-service" className="text-slate-300 block mb-1">
                 Grooming Service
               </label>
               <select
                 id="cf-service"
-                value={groomingService}
-                onChange={(e) => setGroomingService(e.target.value)}
+                value={selectedServiceId}
+                onChange={(e) => setSelectedServiceId(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white"
               >
-                <option value="Basic Bath & Dry">Basic Bath &amp; Dry</option>
-                <option value="Full Grooming">Full Grooming</option>
-                <option value="De-shedding">De-shedding Treatment</option>
-                <option value="Nail & Paw Care">Nail &amp; Paw Care</option>
+                {services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} (from ₹{Math.min(...s.pricing.map((p) => p.base_price))})
+                  </option>
+                ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <div>
-                <label htmlFor="cf-date" className="text-slate-300 block mb-1">
-                  Date
-                </label>
-                <input
-                  id="cf-date"
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-2 py-2 rounded-xl bg-white/10 border border-white/15 text-white"
-                />
-              </div>
-              <div>
-                <label htmlFor="cf-time" className="text-slate-300 block mb-1">
-                  Time
-                </label>
-                <select
-                  id="cf-time"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  className="w-full px-2 py-2 rounded-xl bg-slate-900 border border-white/15 text-white"
-                >
-                  <option value="10:00 AM">10:00 AM</option>
-                  <option value="12:00 PM">12:00 PM</option>
-                  <option value="03:00 PM">03:00 PM</option>
-                  <option value="05:00 PM">05:00 PM</option>
-                </select>
-              </div>
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="cf-location" className="text-slate-300 block mb-1">
-                Location
+
+            <div>
+              <label htmlFor="cf-date" className="text-slate-300 block mb-1">
+                Preferred Date
               </label>
               <input
-                id="cf-location"
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                id="cf-date"
+                type="date"
+                min={new Date().toISOString().split("T")[0]}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white"
               />
+            </div>
+
+            <div>
+              <label htmlFor="cf-time" className="text-slate-300 block mb-1">
+                Preferred Time
+              </label>
+              <select
+                id="cf-time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-white"
+              >
+                <option value="09:30">09:30 AM</option>
+                <option value="10:00">10:00 AM</option>
+                <option value="12:00">12:00 PM</option>
+                <option value="15:00">03:00 PM</option>
+                <option value="17:00">05:00 PM</option>
+              </select>
             </div>
           </div>
         )}
@@ -206,7 +276,7 @@ export function ContextualForm({
             </div>
             <div>
               <label htmlFor="cf-vet-loc" className="text-slate-300 block mb-1">
-                Current Location
+                City / Location
               </label>
               <input
                 id="cf-vet-loc"
@@ -218,7 +288,7 @@ export function ContextualForm({
             </div>
             <div>
               <label htmlFor="cf-vet-type" className="text-slate-300 block mb-1">
-                Type of Consultation
+                Consultation Type
               </label>
               <select
                 id="cf-vet-type"
@@ -229,7 +299,6 @@ export function ContextualForm({
                 <option value="General Checkup">General Checkup</option>
                 <option value="Vaccination">Vaccination</option>
                 <option value="Skin / Ear Care">Skin / Ear Care</option>
-                <option value="Emergency">Emergency</option>
               </select>
             </div>
             <div>
@@ -257,9 +326,8 @@ export function ContextualForm({
                 id="cf-h-name"
                 type="text"
                 required
-                value={petName}
-                onChange={(e) => setPetName(e.target.value)}
-                placeholder="e.g. Bruno"
+                value={petNameInput}
+                onChange={(e) => setPetNameInput(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-white"
               />
             </div>
@@ -316,14 +384,20 @@ export function ContextualForm({
           </button>
           <button
             type="submit"
-            className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold inline-flex items-center gap-1"
+            disabled={submitting}
+            className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-slate-950 font-bold inline-flex items-center gap-1"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Send to Pawlix</span>
+            <span>
+              {formType === "grooming"
+                ? submitting
+                  ? "Booking..."
+                  : "Confirm & Book Slot"
+                : "Send to Pawlix"}
+            </span>
           </button>
         </div>
       </form>
     </motion.div>
   );
 }
-

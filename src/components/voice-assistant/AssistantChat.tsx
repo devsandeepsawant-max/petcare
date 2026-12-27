@@ -1,23 +1,27 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { AssistantMessage } from "@/hooks/useVoiceAssistant";
 
 const SUGGESTION_CHIPS = [
-  "Find a nearby vet",
+  "Show Milo's health report",
   "Book grooming",
+  "Find a nearby vet",
+  "What are Bruno's reminders?",
+  "My appointments",
   "Pet nutrition advice",
-  "Vaccination reminders",
-  "Emergency pet care",
-  "My pet's profile",
 ];
 
 export function AssistantChat({
   messages,
   onSelectSuggestion,
+  onNavigate,
 }: {
   messages: AssistantMessage[];
   onSelectSuggestion: (text: string) => void;
+  onNavigate?: () => void;
 }) {
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -45,17 +49,17 @@ export function AssistantChat({
       {messages.length > 0 && (
         <div
           aria-live="polite"
-          className="max-h-48 sm:max-h-56 overflow-y-auto space-y-2.5 px-2 py-1"
+          className="max-h-52 sm:max-h-60 overflow-y-auto space-y-2.5 px-2 py-1"
         >
           {messages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex ${
-                msg.role === "user" ? "justify-end" : "justify-start"
-              }`}
+              className={`flex flex-col ${
+                msg.role === "user" ? "items-end" : "items-start"
+              } gap-1.5`}
             >
               <div
-                className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
                   msg.role === "user"
                     ? "bg-cyan-500/20 border border-cyan-400/30 text-cyan-50"
                     : "bg-white/10 backdrop-blur-md border border-white/15 text-slate-100"
@@ -63,6 +67,22 @@ export function AssistantChat({
               >
                 {msg.content}
               </div>
+
+              {msg.actionLinks && msg.actionLinks.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 px-1">
+                  {msg.actionLinks.map((link) => (
+                    <Link
+                      key={link.href + link.label}
+                      href={link.href}
+                      onClick={onNavigate}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-cyan-500/20 hover:bg-cyan-400/30 border border-cyan-400/40 text-[11px] font-semibold text-cyan-200 transition-colors"
+                    >
+                      <span>{link.label}</span>
+                      <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
           <div ref={endRef} />
@@ -71,4 +91,3 @@ export function AssistantChat({
     </div>
   );
 }
-

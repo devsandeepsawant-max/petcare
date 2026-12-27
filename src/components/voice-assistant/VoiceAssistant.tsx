@@ -25,6 +25,7 @@ export function VoiceAssistant() {
     startListening,
     stopSpeaking,
     submitQuery,
+    addBookingConfirmation,
     retryFromError,
   } = useVoiceAssistant();
 
@@ -56,6 +57,7 @@ export function VoiceAssistant() {
             onToggleMic={startListening}
             onStopSpeaking={stopSpeaking}
             onSubmit={(query) => submitQuery(query)}
+            onBookingConfirmed={addBookingConfirmation}
             onRetry={retryFromError}
           />
         )}

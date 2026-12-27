@@ -3,13 +3,19 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Minimize2, X, AlertTriangle, RotateCcw } from "lucide-react";
-import { AssistantState, AssistantMessage } from "@/hooks/useVoiceAssistant";
+import {
+  AssistantState,
+  AssistantMessage,
+} from "@/hooks/useVoiceAssistant";
 import { ContextualFormType } from "@/services/petCareAIService";
 import { HolographicOrb } from "./HolographicOrb";
 import { AudioVisualizer } from "./AudioVisualizer";
 import { AssistantChat } from "./AssistantChat";
 import { VoiceControls } from "./VoiceControls";
-import { ContextualForm } from "./ContextualForm";
+import {
+  ContextualForm,
+  BookingConfirmedPayload,
+} from "./ContextualForm";
 
 export function AssistantOverlay({
   state,
@@ -28,6 +34,7 @@ export function AssistantOverlay({
   onToggleMic,
   onStopSpeaking,
   onSubmit,
+  onBookingConfirmed,
   onRetry,
 }: {
   state: AssistantState;
@@ -46,6 +53,7 @@ export function AssistantOverlay({
   onToggleMic: () => void;
   onStopSpeaking: () => void;
   onSubmit: (query: string) => void;
+  onBookingConfirmed: (booking: BookingConfirmedPayload) => void;
   onRetry: () => void;
 }) {
   useEffect(() => {
@@ -157,6 +165,7 @@ export function AssistantOverlay({
               formType={activeForm}
               onClose={() => setActiveForm(null)}
               onSubmitSummary={(summary) => onSubmit(summary)}
+              onBookingConfirmed={onBookingConfirmed}
             />
           )}
         </AnimatePresence>
@@ -165,6 +174,7 @@ export function AssistantOverlay({
         <AssistantChat
           messages={messages}
           onSelectSuggestion={(chip) => onSubmit(chip)}
+          onNavigate={onMinimize}
         />
       </div>
 
