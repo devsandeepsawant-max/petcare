@@ -3,6 +3,8 @@
 -- -------------------------------------------------------------
 
 -- 1. Automatic Profile & Customer creation on Supabase Auth Sign Up
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS city TEXT;
+
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -25,7 +27,11 @@ BEGIN
     assigned_role,
     COALESCE(NEW.raw_user_meta_data->>'city', 'Bangalore')
   )
-  ON CONFLICT (id) DO NOTHING;
+  ON CONFLICT (id) DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    phone = EXCLUDED.phone,
+    role = EXCLUDED.role,
+    city = EXCLUDED.city;
 
   IF assigned_role IN ('pet_parent', 'customer') THEN
     INSERT INTO public.customers (user_id, full_name, email, phone, is_demo)
@@ -41,7 +47,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
