@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import globalStore from "@/lib/data/store";
-import { PetCaregiver } from "@/lib/types";
+import { Pet, PetCaregiver } from "@/lib/types";
 import {
   Plus,
   ShieldCheck,
@@ -21,10 +21,21 @@ export default function PetsListPage() {
   const customer =
     globalStore.getCustomerByUserId(session.userId) ||
     globalStore.getCustomers()[0];
-  const pets = globalStore.getPetsByCustomerId(customer.id);
+  const [pets, setPets] = useState<Pet[]>(() =>
+    globalStore.getPetsByCustomerId(customer.id)
+  );
   const [caregivers, setCaregivers] = useState<PetCaregiver[]>(
     globalStore.getCaregivers()
   );
+
+  useEffect(() => {
+    fetch("/api/pets")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pets) setPets(data.pets);
+      })
+      .catch(() => {});
+  }, []);
 
   const [sharePetId, setSharePetId] = useState<string | null>(null);
   const [cgName, setCgName] = useState("");

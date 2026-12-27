@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import globalStore from "@/lib/data/store";
-import { HealthRecord, HealthRecordCategory } from "@/lib/types";
+import { HealthRecord, HealthRecordCategory, Pet } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -31,14 +31,31 @@ const CATEGORIES: { value: HealthRecordCategory; label: string }[] = [
 ];
 
 export default function HealthRecordsPage() {
-  const session = globalStore.getSession();
-  const pets = globalStore.getAllPets();
+  const [pets, setPets] = useState<Pet[]>(() => globalStore.getAllPets());
 
   const [selectedPet, setSelectedPet] = useState("ALL");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [records, setRecords] = useState<HealthRecord[]>(
+  const [records, setRecords] = useState<HealthRecord[]>(() =>
     globalStore.getHealthRecords()
   );
+
+  useEffect(() => {
+    fetch("/api/pets")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pets?.length) {
+          setPets(data.pets);
+          setPetId((prev) => prev || data.pets[0].id);
+        }
+      })
+      .catch(() => {});
+    fetch("/api/health-records?petId=ALL&category=ALL")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.records) setRecords(data.records);
+      })
+      .catch(() => {});
+  }, []);
 
   // Modal / Form state
   const [showForm, setShowForm] = useState(false);

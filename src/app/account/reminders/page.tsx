@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import globalStore from "@/lib/data/store";
-import { Reminder, ReminderCategory, ReminderStatus } from "@/lib/types";
+import { Pet, Reminder, ReminderCategory, ReminderStatus } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -28,14 +28,31 @@ const REMINDER_CATEGORIES: { value: ReminderCategory; label: string }[] = [
 ];
 
 export default function RemindersPage() {
-  const session = globalStore.getSession();
-  const pets = globalStore.getAllPets();
+  const [pets, setPets] = useState<Pet[]>(() => globalStore.getAllPets());
 
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [petFilter, setPetFilter] = useState<string>("ALL");
-  const [reminders, setReminders] = useState<Reminder[]>(
+  const [reminders, setReminders] = useState<Reminder[]>(() =>
     globalStore.getReminders()
   );
+
+  useEffect(() => {
+    fetch("/api/pets")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pets?.length) {
+          setPets(data.pets);
+          setPetId((prev) => prev || data.pets[0].id);
+        }
+      })
+      .catch(() => {});
+    fetch("/api/reminders?petId=ALL&status=ALL")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.reminders) setReminders(data.reminders);
+      })
+      .catch(() => {});
+  }, []);
 
   // Create form
   const [showForm, setShowForm] = useState(false);

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
+
+export const dynamic = "force-dynamic";
 import Footer from "@/components/layout/Footer";
 import globalStore from "@/lib/data/store";
 import { formatCurrency, formatDate, formatTime } from "@/lib/utils";

@@ -39,7 +39,21 @@ export default function BookingWizard() {
   const customer =
     globalStore.getCustomerByUserId(session.userId) ||
     globalStore.getCustomers()[0];
-  const pets = globalStore.getPetsByCustomerId(customer.id);
+  const [pets, setPets] = useState<Pet[]>(() =>
+    globalStore.getPetsByCustomerId(customer.id)
+  );
+
+  useEffect(() => {
+    fetch("/api/pets")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pets?.length) {
+          setPets(data.pets);
+          setSelectedPet((prev) => prev || data.pets[0]);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Wizard state (Steps 1 to 10)
   const [currentStep, setCurrentStep] = useState(1);

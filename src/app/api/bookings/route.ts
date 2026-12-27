@@ -1,6 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
 import globalStore from "@/lib/data/store";
 import { generateBookingReference } from "@/lib/utils";
+import { getActiveAuthContext } from "@/lib/auth/session";
+
+export async function GET(req: NextRequest) {
+  const ctx = await getActiveAuthContext();
+  if (!ctx.userId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const customerId = searchParams.get("customerId");
+
+  const customer = customerId
+    ? { id: customerId }
+    : globalStore.getCustomerByUserId(ctx.userId) ||
+      globalStore.getCustomers()[0];
+
+  const appointments = globalStore.getAppointments(
+    ctx.role === "ADMIN" ? {} : { customerId: customer?.id }
+  );
+  return NextResponse.json({ appointments });
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const ctx = await getActiveAuthContext();
+    if (!ctx.userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const { id, status, reason } = await req.json();
+    if (!id || !status) {
+      return NextResponse.json(
+        { error: "Appointment id and status are required." },
+        { status: 400 }
+      );
+    }
+    const updated = globalStore.updateAppointmentStatus(id, status, reason);
+    return NextResponse.json({ appointment: updated });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err.message || "Failed to update appointment." },
+      { status: 400 }
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {

@@ -40,8 +40,8 @@ export default function EditPetPage() {
   const [uploadError, setUploadError] = useState("");
 
   useEffect(() => {
-    const p = globalStore.getPetById(petId);
-    if (p) {
+    let active = true;
+    const applyPet = (p: Pet) => {
       setPet(p);
       setName(p.name);
       setSpecies(p.species || "DOG");
@@ -63,7 +63,21 @@ export default function EditPetPage() {
         p.photo_url ||
           "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&q=80&w=400"
       );
-    }
+    };
+
+    const local = globalStore.getPetById(petId);
+    if (local) applyPet(local);
+
+    fetch(`/api/pets/${petId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.pet) applyPet(data.pet);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [petId]);
 
   if (!pet) {

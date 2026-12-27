@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Badge, BadgeVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import globalStore from "@/lib/data/store";
+import { HealthRecord, Pet, Reminder, TimelineEvent } from "@/lib/types";
 import { formatDate, formatTime } from "@/lib/utils";
 import {
   Activity,
@@ -22,12 +23,88 @@ import {
 } from "lucide-react";
 
 export default function PetHealthTimelinePage() {
-  const pets = globalStore.getAllPets();
+  const [pets, setPets] = useState<Pet[]>(() => globalStore.getAllPets());
+  const [records, setRecords] = useState<HealthRecord[]>(() =>
+    globalStore.getHealthRecords()
+  );
+  const [reminders, setReminders] = useState<Reminder[]>(() =>
+    globalStore.getReminders()
+  );
+  const [appointments, setAppointments] = useState(() =>
+    globalStore.getAppointments()
+  );
   const [selectedPet, setSelectedPet] = useState<string>("ALL");
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  const allEvents = globalStore.getTimelineEvents(selectedPet);
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/pets").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/health-records?petId=ALL&category=ALL").then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/reminders?petId=ALL&status=ALL").then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/bookings").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([pData, hData, rData, bData]) => {
+        if (pData?.pets) setPets(pData.pets);
+        if (hData?.records) setRecords(hData.records);
+        if (rData?.reminders) setReminders(rData.reminders);
+        if (bData?.appointments) setAppointments(bData.appointments);
+      })
+      .catch(() => {});
+  }, []);
+
+  const petMap = new Map(pets.map((p) => [p.id, p]));
+  const allEvents: TimelineEvent[] = [
+    ...records
+      .filter((r) => selectedPet === "ALL" || r.pet_id === selectedPet)
+      .map((r) => ({
+        id: `tl-hr-${r.id}`,
+        pet_id: r.pet_id,
+        pet_name: petMap.get(r.pet_id)?.name || "Pet",
+        date: r.record_date,
+        title: r.title,
+        description:
+          r.notes ||
+          (r.vet_or_clinic_name ? `Clinic: ${r.vet_or_clinic_name}` : "Health record"),
+        source: "HEALTH_RECORD" as const,
+        category: r.category,
+        status: "COMPLETED" as const,
+        attachment_name: r.attachment_name,
+        attachment_url: r.attachment_url,
+      })),
+    ...reminders
+      .filter((rem) => selectedPet === "ALL" || rem.pet_id === selectedPet)
+      .map((rem) => ({
+        id: `tl-rem-${rem.id}`,
+        pet_id: rem.pet_id,
+        pet_name: petMap.get(rem.pet_id)?.name || "Pet",
+        date: rem.due_date,
+        time: rem.due_time,
+        title: rem.title,
+        description: rem.description || "Care reminder",
+        source: "REMINDER" as const,
+        category: rem.category,
+        status: (rem.status === "SNOOZED" ? "UPCOMING" : rem.status) as TimelineEvent["status"],
+      })),
+    ...appointments
+      .filter((apt: any) => selectedPet === "ALL" || apt.pet_id === selectedPet)
+      .map((apt: any) => ({
+        id: `tl-apt-${apt.id}`,
+        pet_id: apt.pet_id,
+        pet_name: apt.pet?.name || petMap.get(apt.pet_id)?.name || "Pet",
+        date: apt.scheduled_date,
+        time: apt.start_time,
+        title: apt.service?.name || "Grooming Appointment",
+        description: `Ref: ${apt.reference_code}`,
+        source: "APPOINTMENT" as const,
+        category: "APPOINTMENT",
+        status: apt.status,
+      })),
+  ].sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
   const filteredEvents = allEvents.filter((ev) => {
     if (sourceFilter !== "ALL" && ev.source !== sourceFilter) return false;
     if (searchQuery.trim()) {

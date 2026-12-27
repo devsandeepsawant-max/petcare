@@ -40,6 +40,8 @@ export default function NewPetPage() {
     "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&q=80&w=400"
   );
   const [uploadError, setUploadError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError("");
@@ -67,37 +69,49 @@ export default function NewPetPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !breed) return;
+    setSubmitError("");
+    if (!name.trim() || !breed.trim()) {
+      setSubmitError("Please enter both your pet's name and breed.");
+      return;
+    }
 
-    const res = await fetch("/api/pets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        species,
-        breed,
-        date_of_birth: dob || undefined,
-        size_category: sizeCategory,
-        weight_kg: parseFloat(weightKg) || 5,
-        gender,
-        blood_group: bloodGroup || undefined,
-        microchip_id: microchipId || undefined,
-        coat_type: coatType,
-        allergies: allergies || undefined,
-        existing_conditions: existingConditions || undefined,
-        temperament,
-        special_handling_notes: handlingNotes || undefined,
-        emergency_contact: emergencyContact || undefined,
-        vaccination_status: vaccinationStatus,
-        photo_url: photoUrl,
-      }),
-    });
+    setIsSaving(true);
+    try {
+      const res = await fetch("/api/pets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          species,
+          breed: breed.trim(),
+          date_of_birth: dob || undefined,
+          size_category: sizeCategory,
+          weight_kg: parseFloat(weightKg) || 5,
+          gender,
+          blood_group: bloodGroup || undefined,
+          microchip_id: microchipId || undefined,
+          coat_type: coatType,
+          allergies: allergies || undefined,
+          existing_conditions: existingConditions || undefined,
+          temperament,
+          special_handling_notes: handlingNotes || undefined,
+          emergency_contact: emergencyContact || undefined,
+          vaccination_status: vaccinationStatus,
+          photo_url: photoUrl,
+        }),
+      });
 
-    if (res.ok) {
-      router.push("/account/pets");
-    } else {
-      const data = await res.json();
-      setUploadError(data.error || "Failed to save pet.");
+      if (res.ok) {
+        router.push("/account/pets");
+        router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setSubmitError(data.error || "Failed to save pet profile.");
+      }
+    } catch {
+      setSubmitError("Network error while saving pet profile.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -410,6 +424,15 @@ export default function NewPetPage() {
                 </div>
               </div>
 
+              {submitError && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"
+                >
+                  {submitError}
+                </div>
+              )}
+
               <div className="pt-2 flex justify-end gap-3">
                 <Link
                   href="/account/pets"
@@ -419,10 +442,11 @@ export default function NewPetPage() {
                 </Link>
                 <button
                   type="submit"
-                  className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-soft transition-colors flex items-center gap-2"
+                  disabled={isSaving}
+                  className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold text-sm shadow-soft transition-colors flex items-center gap-2"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Save Pet Profile</span>
+                  <span>{isSaving ? "Saving..." : "Save Pet Profile"}</span>
                 </button>
               </div>
             </form>

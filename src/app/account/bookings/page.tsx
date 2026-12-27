@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
@@ -10,6 +10,7 @@ import { Badge, BadgeVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Card } from "@/components/ui/Card";
 import globalStore from "@/lib/data/store";
+import { Pet } from "@/lib/types";
 import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import { Calendar, CheckCircle2 } from "lucide-react";
 
@@ -18,13 +19,30 @@ export default function BookingsHistoryPage() {
   const customer =
     globalStore.getCustomerByUserId(session.userId) ||
     globalStore.getCustomers()[0];
-  const pets = globalStore.getPetsByCustomerId(customer.id);
-  const [appointments, setAppointments] = useState(
+  const [pets, setPets] = useState<Pet[]>(() =>
+    globalStore.getPetsByCustomerId(customer.id)
+  );
+  const [appointments, setAppointments] = useState(() =>
     globalStore.getAppointments({ customerId: customer.id })
   );
   const [actionMessage, setActionMessage] = useState("");
 
-  const handleCancelBooking = (id: string, scheduledDate: string) => {
+  useEffect(() => {
+    fetch("/api/pets")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pets) setPets(data.pets);
+      })
+      .catch(() => {});
+    fetch("/api/bookings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.appointments) setAppointments(data.appointments);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleCancelBooking = async (id: string, scheduledDate: string) => {
     const aptTime = new Date(scheduledDate).getTime();
     const now = Date.now();
     const diffHours = (aptTime - now) / (1000 * 60 * 60);
@@ -37,8 +55,25 @@ export default function BookingsHistoryPage() {
     if (!confirm(promptText)) return;
 
     try {
-      globalStore.updateAppointmentStatus(id, "CANCELLED", "Cancelled by pet parent");
-      setAppointments(globalStore.getAppointments({ customerId: customer.id }));
+      const res = await fetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          status: "CANCELLED",
+          reason: "Cancelled by pet parent",
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Failed to cancel booking.");
+        return;
+      }
+      const listRes = await fetch("/api/bookings");
+      if (listRes.ok) {
+        const data = await listRes.json();
+        setAppointments(data.appointments || []);
+      }
       setActionMessage("Appointment successfully cancelled.");
     } catch (err: any) {
       alert(err.message);
