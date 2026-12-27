@@ -14,6 +14,7 @@ export type PetSpecies = "DOG" | "CAT" | "BIRD" | "RABBIT" | "OTHER";
 export type AppointmentStatus =
   | "PENDING"
   | "CONFIRMED"
+  | "REJECTED"
   | "CHECKED_IN"
   | "IN_PROGRESS"
   | "COMPLETED"

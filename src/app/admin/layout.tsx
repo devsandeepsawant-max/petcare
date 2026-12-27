@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   CalendarCheck,
@@ -15,7 +16,6 @@ import {
   Shield,
   Bell,
 } from "lucide-react";
-import globalStore from "@/lib/data/store";
 
 export default function AdminLayout({
   children,
@@ -23,7 +23,43 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const session = globalStore.getSession();
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [adminName, setAdminName] = useState("Admin");
+
+  useEffect(() => {
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const role = (data?.user?.role || "pet_parent").toLowerCase();
+        if (role !== "admin") {
+          router.replace(
+            role === "veterinarian"
+              ? "/vet"
+              : role === "provider" || role === "groomer"
+              ? "/provider"
+              : "/account"
+          );
+          setAuthorized(false);
+        } else {
+          setAdminName(data?.user?.full_name || "Admin");
+          setAuthorized(true);
+        }
+      })
+      .catch(() => setAuthorized(false));
+  }, [router]);
+
+  if (authorized === null) {
+    return (
+      <div className="min-h-screen bg-cream-100 flex items-center justify-center text-sm text-charcoal-600">
+        Verifying Admin authorization...
+      </div>
+    );
+  }
+
+  if (!authorized) {
+    return null;
+  }
 
   const links = [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -96,7 +132,7 @@ export default function AdminLayout({
             <span>Return to Public Site</span>
           </Link>
           <div className="p-2.5 rounded-xl bg-forest-900/60 text-[11px] text-forest-300">
-            Logged in as <strong>{session.profile.full_name}</strong> (Admin)
+            Logged in as <strong>{adminName}</strong> (Admin)
           </div>
         </div>
       </aside>

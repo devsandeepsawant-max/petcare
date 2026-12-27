@@ -59,13 +59,13 @@ export default function BookingWizard() {
   const [currentStep, setCurrentStep] = useState(1);
 
   // Step 1: Service
-  const initialSlug = searchParams.get("service") || services[0].slug;
+  const initialSlug = searchParams?.get("service") || services[0]?.slug;
   const [selectedService, setSelectedService] = useState<Service>(
     services.find((s) => s.slug === initialSlug) || services[0]
   );
 
   // Step 2: Pet
-  const [selectedPet, setSelectedPet] = useState<Pet>(pets[0] || null);
+  const [selectedPet, setSelectedPet] = useState<Pet | null>(pets[0] || null);
 
   // Step 3: Add-ons
   const [selectedAddons, setSelectedAddons] = useState<ServiceAddon[]>([]);
@@ -83,8 +83,11 @@ export default function BookingWizard() {
     selectedAddons.reduce((sum, a) => sum + a.duration_mins, 0);
 
   // Step 5: Date
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-  const [selectedDate, setSelectedDate] = useState(tomorrow);
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split("T")[0];
+  });
 
   // Step 6: Time Slot & Groomer
   const [selectedGroomer, setSelectedGroomer] = useState<Groomer>(groomers[0]);
@@ -153,8 +156,14 @@ export default function BookingWizard() {
     setIsSubmitting(true);
     setBookingError("");
 
+    if (!selectedPet) {
+      setBookingError("Please select or add a pet profile before booking.");
+      setIsSubmitting(false);
+      return;
+    }
+
     if (!selectedSlot) {
-      setBookingError("Please select a time slot.");
+      setBookingError("Please select an available time slot.");
       setIsSubmitting(false);
       return;
     }
@@ -237,8 +246,8 @@ export default function BookingWizard() {
             {currentStep === 6 && "Select Available Time Slot"}
             {currentStep === 7 && "Special Instructions"}
             {currentStep === 8 && "Review Details"}
-            {currentStep === 9 && "Select Payment & Confirm"}
-            {currentStep === 10 && "Appointment Confirmed"}
+            {currentStep === 9 && "Select Payment & Submit Request"}
+            {currentStep === 10 && "Booking Request Submitted (Pending)"}
           </span>
         </div>
         <div className="w-full bg-cream-200 h-2.5 rounded-full overflow-hidden">
@@ -762,7 +771,7 @@ export default function BookingWizard() {
             <div className="p-4 rounded-xl bg-cream-50 space-y-1">
               <span className="text-charcoal-400 font-semibold uppercase">Pet</span>
               <div className="font-bold text-forest-950 text-sm">
-                {selectedPet.name} ({selectedPet.breed})
+                {selectedPet?.name || "Selected Pet"} ({selectedPet?.breed || "—"})
               </div>
               <div className="text-charcoal-600">Size: {petSize}</div>
             </div>
@@ -921,7 +930,7 @@ export default function BookingWizard() {
               Appointment Successfully Reserved
             </span>
             <h2 className="text-3xl font-serif font-bold text-forest-950">
-              We Can't Wait to See {selectedPet.name}!
+              Booking Request Submitted for {selectedPet?.name || "Your Pet"}!
             </h2>
             <p className="text-xs text-charcoal-500 max-w-md mx-auto">
               Your appointment slot is locked. An SMS and email notification will be

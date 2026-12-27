@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
       globalStore.getCustomers()[0];
 
   const appointments = globalStore.getAppointments(
-    ctx.role === "ADMIN" || scope === "all" ? {} : { customerId: customer?.id }
+    ctx.role === "admin" || scope === "all" ? {} : { customerId: customer?.id }
   );
   return NextResponse.json({ appointments });
 }
@@ -37,6 +37,16 @@ export async function PATCH(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    const role = (ctx.role || "pet_parent").toLowerCase();
+    const isStaff = ["provider", "groomer", "veterinarian", "admin"].includes(role);
+    if (!isStaff && status !== "CANCELLED") {
+      return NextResponse.json(
+        { error: "Forbidden: Only providers, veterinarians, or admins can confirm, reject, or complete bookings." },
+        { status: 403 }
+      );
+    }
+
     const updated = globalStore.updateAppointmentStatus(id, status, reason);
     return NextResponse.json({ appointment: updated });
   } catch (err: any) {
@@ -86,7 +96,7 @@ export async function POST(req: NextRequest) {
       scheduled_date: scheduledDate,
       start_time: startTime,
       end_time: endTime,
-      status: "CONFIRMED",
+      status: "PENDING",
       pet_size: petSize,
       base_price: basePrice,
       addons_total: addonsTotal || 0,

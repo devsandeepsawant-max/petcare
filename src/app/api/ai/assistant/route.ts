@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import globalStore from "@/lib/data/store";
-import { Pet } from "@/lib/types";
+import { getActiveAuthContext, canUserAccessPetDemo } from "@/lib/auth/session";
+import { Pet, HealthRecord, Reminder } from "@/lib/types";
 import {
   PAWLIX_NAME,
   PAWLIX_STANDARD_FALLBACKS,
@@ -29,30 +30,30 @@ const AssistantRequestSchema = z.object({
     .optional(),
 });
 
-function getAuthorizedPets(): Pet[] {
-  const session = globalStore.getSession();
-  const allPets = globalStore.getAllPets();
+async function getAuthorizedPetsAndContext(): Promise<{
+  ctx: Awaited<ReturnType<typeof getActiveAuthContext>>;
+  authorizedPets: Pet[];
+}> {
+  const ctx = await getActiveAuthContext();
 
-  if (session.role === "admin") {
-    return allPets;
+  if (ctx.mode === "supabase" && ctx.supabase) {
+    if (!ctx.userId) return { ctx, authorizedPets: [] };
+    const { data } = await ctx.supabase
+      .from("pets")
+      .select("*")
+      .order("created_at", { ascending: false });
+    return { ctx, authorizedPets: (data as Pet[]) || [] };
   }
 
-  const customer = globalStore.getCustomerByUserId(session.userId);
-  const userEmail = session.profile.email.toLowerCase();
-  const caregivers = globalStore.getCaregivers();
+  const allPets = globalStore.getAllPets();
+  if (!ctx.userId || !ctx.role) {
+    return { ctx, authorizedPets: [] };
+  }
 
-  return allPets.filter((pet) => {
-    if (pet.owner_id === session.userId) return true;
-    if (customer && pet.customer_id === customer.id) return true;
-    return caregivers.some(
-      (cg) =>
-        cg.pet_id === pet.id &&
-        cg.is_active &&
-        cg.caregiver_email.toLowerCase() === userEmail &&
-        (cg.access_level === "VIEW_FULL_HEALTH" ||
-          cg.access_level === "VIEW_SUMMARY")
-    );
-  });
+  const authorizedPets = allPets.filter((pet) =>
+    canUserAccessPetDemo(pet, ctx.userId!, ctx.role!, ctx.email)
+  );
+  return { ctx, authorizedPets };
 }
 
 function resolvePetFromQuery(
@@ -71,8 +72,7 @@ function resolvePetFromQuery(
 }
 
 export async function GET() {
-  const session = globalStore.getSession();
-  const authorizedPets = getAuthorizedPets();
+  const { ctx, authorizedPets } = await getAuthorizedPetsAndContext();
   return NextResponse.json({
     assistantName: PAWLIX_NAME,
     authorizedPets: authorizedPets.map((p) => ({
@@ -81,7 +81,7 @@ export async function GET() {
       breed: p.breed,
       species: p.species,
     })),
-    role: session.role,
+    role: ctx.role || "pet_parent",
     isLiveAI: Boolean(process.env.OPENAI_API_KEY),
     history: globalStore.getAIMessages(),
   });
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { message, petId, currentPath, history = [] } = parsed.data;
-    const authorizedPets = getAuthorizedPets();
+    const { ctx, authorizedPets } = await getAuthorizedPetsAndContext();
 
     if (petId && !authorizedPets.some((p) => p.id === petId)) {
       return NextResponse.json(
@@ -113,12 +113,30 @@ export async function POST(req: NextRequest) {
     }
 
     const selectedPet = resolvePetFromQuery(authorizedPets, message, petId);
-    const records = selectedPet
-      ? globalStore.getHealthRecords({ petId: selectedPet.id })
-      : [];
-    const reminders = selectedPet
-      ? globalStore.getReminders({ petId: selectedPet.id })
-      : [];
+    let records: HealthRecord[] = [];
+    let reminders: Reminder[] = [];
+
+    if (selectedPet) {
+      if (ctx.mode === "supabase" && ctx.supabase) {
+        const [{ data: hrData }, { data: remData }] = await Promise.all([
+          ctx.supabase
+            .from("health_records")
+            .select("*")
+            .eq("pet_id", selectedPet.id)
+            .order("record_date", { ascending: false }),
+          ctx.supabase
+            .from("reminders")
+            .select("*")
+            .eq("pet_id", selectedPet.id)
+            .order("due_date", { ascending: true }),
+        ]);
+        records = (hrData as HealthRecord[]) || [];
+        reminders = (remData as Reminder[]) || [];
+      } else {
+        records = globalStore.getHealthRecords({ petId: selectedPet.id });
+        reminders = globalStore.getReminders({ petId: selectedPet.id });
+      }
+    }
     const appointments = selectedPet
       ? globalStore
           .getAppointments()

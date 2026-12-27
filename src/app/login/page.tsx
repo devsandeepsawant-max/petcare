@@ -46,24 +46,34 @@ export default function LoginPage() {
       }
       const role = (data.user?.user_metadata?.role as string) || "pet_parent";
       if (role === "admin") router.push("/admin");
-      else if (role === "veterinarian" || role === "provider")
+      else if (role === "veterinarian") router.push("/vet");
+      else if (role === "provider" || role === "groomer")
         router.push("/provider");
       else router.push("/account");
+      router.refresh();
       return;
     }
 
     try {
-      const { redirectPath } = globalStore.authenticateWithCredentials(
-        email,
-        password
-      );
-      router.push(redirectPath);
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "login", email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Unable to sign in.");
+        return;
+      }
+      globalStore.setSession(data.user.role, data.user.id);
+      router.push(data.redirectPath || "/account");
+      router.refresh();
     } catch (err: any) {
       setError(err.message || "Unable to sign in.");
     }
   };
 
-  const handleUseCredential = (
+  const handleUseCredential = async (
     cred: (typeof DEMO_CREDENTIALS)[number],
     autoLogin = false
   ) => {
@@ -71,8 +81,23 @@ export default function LoginPage() {
     setEmail(cred.email);
     setPassword(cred.password);
     if (autoLogin) {
-      globalStore.setSession(cred.role, cred.userId);
-      router.push(cred.redirectPath);
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login",
+          email: cred.email,
+          password: cred.password,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        globalStore.setSession(cred.role, cred.userId);
+        router.push(data.redirectPath || cred.redirectPath);
+        router.refresh();
+      } else {
+        setError(data.error || "Unable to sign in.");
+      }
     }
   };
 

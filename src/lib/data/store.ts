@@ -60,7 +60,7 @@ export const DEMO_CREDENTIALS: DemoCredential[] = [
     email: "dr.meera@indiranagarvet.demo",
     password: "VetCare@123",
     name: "Dr. Meera Nair (BVSc)",
-    redirectPath: "/provider",
+    redirectPath: "/vet",
   },
   {
     role: "provider",
@@ -153,9 +153,9 @@ class DataStore {
     const redirectPath =
       profile.role === "admin"
         ? "/admin"
-        : profile.role === "veterinarian" ||
-          profile.role === "provider" ||
-          profile.role === "groomer"
+        : profile.role === "veterinarian"
+        ? "/vet"
+        : profile.role === "provider" || profile.role === "groomer"
         ? "/provider"
         : "/account";
 
@@ -206,9 +206,9 @@ class DataStore {
     const redirectPath =
       input.role === "admin"
         ? "/admin"
-        : input.role === "veterinarian" ||
-          input.role === "provider" ||
-          input.role === "groomer"
+        : input.role === "veterinarian"
+        ? "/vet"
+        : input.role === "provider" || input.role === "groomer"
         ? "/provider"
         : "/account/pets/new";
 
@@ -613,6 +613,23 @@ class DataStore {
   ): Appointment {
     const apt = this.appointments.find((a) => a.id === id);
     if (!apt) throw new Error("Appointment not found");
+
+    const allowedTransitions: Record<AppointmentStatus, AppointmentStatus[]> = {
+      PENDING: ["CONFIRMED", "REJECTED", "CANCELLED"],
+      CONFIRMED: ["CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"],
+      CHECKED_IN: ["IN_PROGRESS", "COMPLETED", "CANCELLED"],
+      IN_PROGRESS: ["COMPLETED", "CANCELLED"],
+      COMPLETED: [],
+      REJECTED: [],
+      CANCELLED: [],
+      NO_SHOW: [],
+    };
+
+    if (apt.status !== status && !allowedTransitions[apt.status]?.includes(status)) {
+      throw new Error(
+        `Invalid booking transition from ${apt.status} to ${status}.`
+      );
+    }
 
     apt.status = status;
     if (reason) apt.cancellation_reason = reason;

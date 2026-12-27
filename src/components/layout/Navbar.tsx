@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   Menu,
   X,
@@ -15,21 +15,72 @@ import {
   Sparkles,
   ChevronDown,
   Activity,
+  LogOut,
 } from "lucide-react";
 import globalStore from "@/lib/data/store";
 import { UserRole } from "@/lib/types";
+import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const session = globalStore.getSession();
+  const fallbackSession = globalStore.getSession();
+  const [activeRole, setActiveRole] = useState<UserRole>(fallbackSession.role);
+  const [activeName, setActiveName] = useState<string>(
+    fallbackSession.profile.full_name
+  );
 
-  const handleRoleSwitch = (newRole: UserRole) => {
-    globalStore.setSession(newRole);
+  useEffect(() => {
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.authenticated && data.user) {
+          setActiveRole(data.user.role as UserRole);
+          setActiveName(data.user.full_name || "User");
+          globalStore.setSession(data.user.role as UserRole, data.user.id);
+        }
+      })
+      .catch(() => {});
+  }, [pathname]);
+
+  const handleRoleSwitch = async (newRole: UserRole) => {
     setRoleMenuOpen(false);
-    window.location.reload();
+    const res = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "demo-switch", role: newRole }),
+    });
+    const data = await res.json().catch(() => ({}));
+    globalStore.setSession(newRole, data?.user?.id);
+    setActiveRole(newRole);
+    if (data?.user?.full_name) setActiveName(data.user.full_name);
+    const target =
+      data?.redirectPath ||
+      (newRole === "admin"
+        ? "/admin"
+        : newRole === "veterinarian"
+        ? "/vet"
+        : newRole === "provider" || newRole === "groomer"
+        ? "/provider"
+        : "/account");
+    router.push(target);
+    router.refresh();
   };
+
+  const handleLogout = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    await fetch("/api/auth/session", { method: "DELETE" });
+    setRoleMenuOpen(false);
+    router.push("/login");
+    router.refresh();
+  };
+
+  const session = { role: activeRole, profile: { full_name: activeName } };
 
   const navLinks = [
     { href: "/account/timeline", label: "Health Timeline" },
@@ -173,6 +224,15 @@ export default function Navbar() {
                   <Shield className="w-3.5 h-3.5 text-slate-700" />
                   <span>Platform Admin</span>
                 </button>
+                <div className="border-t border-slate-100 mt-1 pt-1">
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-3 py-2 flex items-center gap-2 text-rose-600 hover:bg-rose-50 font-medium"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>

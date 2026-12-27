@@ -100,20 +100,39 @@ export default function RegisterPage() {
         setError(signUpError.message);
         return;
       }
-      router.push(role === "pet_parent" ? "/account/pets/new" : "/provider");
+      router.push(
+        role === "pet_parent"
+          ? "/account/pets/new"
+          : role === "veterinarian"
+          ? "/vet"
+          : "/provider"
+      );
+      router.refresh();
       return;
     }
 
     try {
-      const { redirectPath } = globalStore.registerAccount({
-        fullName,
-        email,
-        phone,
-        city,
-        password,
-        role,
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "register",
+          fullName,
+          email,
+          phone,
+          city,
+          password,
+          role,
+        }),
       });
-      router.push(redirectPath);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Registration failed.");
+        return;
+      }
+      globalStore.setSession(data.user.role, data.user.id);
+      router.push(data.redirectPath || "/account");
+      router.refresh();
     } catch (err: any) {
       setError(err.message || "Registration failed.");
     }

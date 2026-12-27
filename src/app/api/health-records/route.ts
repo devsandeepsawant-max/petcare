@@ -98,7 +98,15 @@ export async function POST(req: NextRequest) {
     }
 
     const pet = globalStore.getPetById(parsed.data.pet_id);
-    if (!pet || !canUserModifyPetDemo(pet, ctx.userId, ctx.role!)) {
+    const isVetAuthorized =
+      ctx.role === "veterinarian" &&
+      pet &&
+      canUserAccessPetDemo(pet, ctx.userId, ctx.role, ctx.email);
+
+    if (
+      !pet ||
+      (!canUserModifyPetDemo(pet, ctx.userId, ctx.role!) && !isVetAuthorized)
+    ) {
       return NextResponse.json(
         { error: "Forbidden: You cannot add health records to this pet." },
         { status: 403 }

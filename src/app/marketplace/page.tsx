@@ -30,8 +30,13 @@ export default function MarketplacePage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [city, setCity] = useState("ALL");
+  const [maxPrice, setMaxPrice] = useState<number>(0);
+  const [minRating, setMinRating] = useState<number>(0);
 
-  const providers = globalStore.getProviders({ category, city, search });
+  const providers = globalStore
+    .getProviders({ category, city, search })
+    .filter((p) => (maxPrice > 0 ? p.starting_price_inr <= maxPrice : true))
+    .filter((p) => (minRating > 0 ? p.rating >= minRating : true));
 
   return (
     <>
@@ -69,6 +74,7 @@ export default function MarketplacePage() {
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
+                aria-label="Filter by city"
                 className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
               >
                 <option value="ALL">All Cities (India)</option>
@@ -76,6 +82,30 @@ export default function MarketplacePage() {
                 <option value="Mumbai">Mumbai</option>
                 <option value="Delhi NCR">Delhi NCR</option>
                 <option value="Pune">Pune</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(Number(e.target.value))}
+                aria-label="Filter by maximum price"
+                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              >
+                <option value={0}>Any Starting Price</option>
+                <option value={500}>Under ₹500</option>
+                <option value={1000}>Under ₹1,000</option>
+                <option value={1500}>Under ₹1,500</option>
+              </select>
+              <select
+                value={minRating}
+                onChange={(e) => setMinRating(Number(e.target.value))}
+                aria-label="Filter by minimum rating"
+                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+              >
+                <option value={0}>Any Rating</option>
+                <option value={4.5}>4.5★ &amp; above</option>
+                <option value={4.8}>4.8★ &amp; above</option>
               </select>
             </div>
 
