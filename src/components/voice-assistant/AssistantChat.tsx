@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { AssistantMessage } from "@/hooks/useVoiceAssistant";
+import { FormattedResponse } from "./FormattedResponse";
 
 const SUGGESTION_CHIPS = [
   "Show Milo's health report",
@@ -59,13 +60,17 @@ export function AssistantChat({
               } gap-1.5`}
             >
               <div
-                className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed text-left ${
                   msg.role === "user"
                     ? "bg-cyan-500/20 border border-cyan-400/30 text-cyan-50"
                     : "bg-white/10 backdrop-blur-md border border-white/15 text-slate-100"
                 }`}
               >
-                {msg.content}
+                {msg.role === "assistant" ? (
+                  <FormattedResponse content={msg.content} variant="dark" />
+                ) : (
+                  <p className="text-left">{msg.content}</p>
+                )}
               </div>
 
               {msg.actionLinks && msg.actionLinks.length > 0 && (

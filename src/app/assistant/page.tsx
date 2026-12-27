@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { FormattedResponse } from "@/components/voice-assistant/FormattedResponse";
 import {
   Sparkles,
   Send,
@@ -413,13 +414,17 @@ export default function AIAssistantPage() {
 
                   <div className="max-w-[82%] space-y-1.5">
                     <div
-                      className={`p-4 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+                      className={`p-4 rounded-2xl text-xs leading-relaxed text-left ${
                         m.role === "user"
                           ? "bg-teal-600 text-white rounded-tr-none"
                           : "bg-slate-100 text-slate-800 rounded-tl-none"
                       }`}
                     >
-                      {m.content}
+                      {m.role === "assistant" ? (
+                        <FormattedResponse content={m.content} variant="light" />
+                      ) : (
+                        <p className="text-left">{m.content}</p>
+                      )}
                     </div>
 
                     {m.role === "assistant" && (

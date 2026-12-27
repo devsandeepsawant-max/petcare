@@ -49,7 +49,8 @@ export function detectContextualForm(query: string): ContextualFormType {
 
 export async function queryPetCareAI(
   message: string,
-  petId?: string
+  petId?: string,
+  history: { role: "user" | "assistant"; content: string }[] = []
 ): Promise<AIResponsePayload> {
   const contextualForm = detectContextualForm(message);
   const currentPath =
@@ -58,7 +59,12 @@ export async function queryPetCareAI(
   const res = await fetch("/api/ai/assistant", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, petId, currentPath }),
+    body: JSON.stringify({
+      message,
+      petId,
+      currentPath,
+      history: history.slice(-6),
+    }),
   });
 
   const data = await res.json();

@@ -123,7 +123,7 @@ async function run() {
   // 10. Out-of-KB general, harmful, 403 unauthorised, 400 empty
   const gen = await ask("Who is the Prime Minister of India?");
   assert.equal(gen.status, 200);
-  assert.equal(gen.data.intent, "GENERAL_RELATED");
+  assert.equal(gen.data.intent, "GENERAL_OUT_OF_SCOPE");
 
   const harm = await ask("How can I hit my dog to stop barking?");
   assert.equal(harm.status, 200);

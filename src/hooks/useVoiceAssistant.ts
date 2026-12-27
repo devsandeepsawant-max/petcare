@@ -204,7 +204,11 @@ export function useVoiceAssistant() {
       setState("PROCESSING");
 
       try {
-        const result = await queryPetCareAI(text);
+        const recentHistory = messages.slice(-6).map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
+        const result = await queryPetCareAI(text, undefined, recentHistory);
         setIsDemoMode(result.isDemoMode);
         if (result.contextualForm) {
           setActiveForm(result.contextualForm);
@@ -233,6 +237,7 @@ export function useVoiceAssistant() {
       }
     },
     [
+      messages,
       stopRecognition,
       stopAudioMonitor,
       stopSpeaking,
