@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import globalStore from "@/lib/data/store";
+import { getActiveAuthContext } from "@/lib/auth/session";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -11,8 +12,22 @@ export async function GET(req: NextRequest) {
   const startHour = parseInt(settings.opening_time.split(":")[0], 10); // 9
   const endHour = parseInt(settings.closing_time.split(":")[0], 10); // 19
 
-  // Existing appointments for this date
-  const appointments = globalStore.getAppointments({ date });
+  // Existing appointments for this date (Supabase or demo store)
+  let appointments = globalStore.getAppointments({ date });
+  const ctx = await getActiveAuthContext();
+  if (ctx.mode === "supabase" && ctx.supabase) {
+    const { data } = await ctx.supabase
+      .from("appointments")
+      .select("groomer_id, start_time, end_time, status")
+      .eq("scheduled_date", date);
+    if (data && data.length > 0) {
+      appointments = data.map((row: any) => ({
+        ...row,
+        start_time: String(row.start_time).slice(0, 5),
+        end_time: String(row.end_time).slice(0, 5),
+      }));
+    }
+  }
 
   // Generate slots every 30 mins
   const slots: { time: string; available: boolean; reason?: string }[] = [];
@@ -34,7 +49,7 @@ export async function GET(req: NextRequest) {
 
       // Check collision
       const isBooked = appointments.some((apt) => {
-        if (apt.status === "CANCELLED") return false;
+        if (apt.status === "CANCELLED" || apt.status === "REJECTED") return false;
         if (groomerId && apt.groomer_id && apt.groomer_id !== groomerId) {
           return false;
         }
