@@ -31,28 +31,71 @@ export default function LoginPage() {
   const [resetMessage, setResetMessage] = useState("");
   const [showForgot, setShowForgot] = useState(false);
 
+  const signInWithSupabase = async (
+    targetEmail: string,
+    targetPassword: string
+  ) => {
+    const supabase = getSupabaseBrowserClient();
+    if (!isSupabaseConfigured || !supabase) return false;
+
+    let { data, error: authError } = await supabase.auth.signInWithPassword({
+      email: targetEmail,
+      password: targetPassword,
+    });
+
+    // If signing in with one of the 4 built-in Demo Credentials and the user
+    // hasn't been created in Supabase Auth yet, provision it server-side and retry.
+    const matchedDemo = DEMO_CREDENTIALS.find(
+      (c) =>
+        c.email.toLowerCase() === targetEmail.trim().toLowerCase() &&
+        c.password === targetPassword
+    );
+
+    if (authError && matchedDemo) {
+      const seedRes = await fetch("/api/auth/demo-seed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: matchedDemo.email,
+          password: matchedDemo.password,
+        }),
+      });
+      if (seedRes.ok) {
+        const retry = await supabase.auth.signInWithPassword({
+          email: targetEmail,
+          password: targetPassword,
+        });
+        data = retry.data;
+        authError = retry.error;
+      }
+    }
+
+    if (authError) {
+      setError(authError.message);
+      return true;
+    }
+
+    const role = (
+      (data.user?.user_metadata?.role as string) ||
+      matchedDemo?.role ||
+      "pet_parent"
+    ).toLowerCase();
+
+    if (role === "admin") router.push("/admin");
+    else if (role === "veterinarian") router.push("/vet");
+    else if (role === "provider" || role === "groomer")
+      router.push("/provider");
+    else router.push("/account");
+    router.refresh();
+    return true;
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    const supabase = getSupabaseBrowserClient();
-    if (isSupabaseConfigured && supabase) {
-      const { data, error: authError } = await supabase.auth.signInWithPassword(
-        { email, password }
-      );
-      if (authError) {
-        setError(authError.message);
-        return;
-      }
-      const role = (data.user?.user_metadata?.role as string) || "pet_parent";
-      if (role === "admin") router.push("/admin");
-      else if (role === "veterinarian") router.push("/vet");
-      else if (role === "provider" || role === "groomer")
-        router.push("/provider");
-      else router.push("/account");
-      router.refresh();
-      return;
-    }
+    const handledBySupabase = await signInWithSupabase(email, password);
+    if (handledBySupabase) return;
 
     try {
       const res = await fetch("/api/auth/session", {
@@ -81,6 +124,12 @@ export default function LoginPage() {
     setEmail(cred.email);
     setPassword(cred.password);
     if (autoLogin) {
+      const handledBySupabase = await signInWithSupabase(
+        cred.email,
+        cred.password
+      );
+      if (handledBySupabase) return;
+
       const res = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
