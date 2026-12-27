@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import globalStore from "@/lib/data/store";
+import { Appointment } from "@/lib/types";
 import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import {
   Calendar,
@@ -15,9 +17,20 @@ import {
 } from "lucide-react";
 
 export default function AdminDashboardPage() {
-  const appointments = globalStore.getAppointments();
+  const [appointments, setAppointments] = useState<Appointment[]>(() =>
+    globalStore.getAppointments()
+  );
   const customers = globalStore.getCustomers();
   const services = globalStore.getServices();
+
+  useEffect(() => {
+    fetch("/api/bookings?scope=all", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.appointments) setAppointments(data.appointments);
+      })
+      .catch(() => {});
+  }, []);
 
   const totalBookings = appointments.length;
   const today = new Date().toISOString().split("T")[0];

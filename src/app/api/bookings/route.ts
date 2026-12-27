@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const customerId = searchParams.get("customerId");
+  const scope = searchParams.get("scope");
 
   const customer = customerId
     ? { id: customerId }
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
       globalStore.getCustomers()[0];
 
   const appointments = globalStore.getAppointments(
-    ctx.role === "ADMIN" ? {} : { customerId: customer?.id }
+    ctx.role === "ADMIN" || scope === "all" ? {} : { customerId: customer?.id }
   );
   return NextResponse.json({ appointments });
 }

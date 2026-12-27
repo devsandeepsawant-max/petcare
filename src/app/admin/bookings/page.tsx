@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import globalStore from "@/lib/data/store";
-import { AppointmentStatus } from "@/lib/types";
+import { Appointment, AppointmentStatus } from "@/lib/types";
 import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import {
   Calendar,
@@ -19,17 +19,40 @@ export default function AdminBookingsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
-  const [appointments, setAppointments] = useState(globalStore.getAppointments());
+  const [appointments, setAppointments] = useState<Appointment[]>(() =>
+    globalStore.getAppointments()
+  );
   const groomers = globalStore.getGroomers();
 
-  const handleStatusChange = (
+  const refreshBookings = async () => {
+    const res = await fetch("/api/bookings?scope=all", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.appointments) setAppointments(data.appointments);
+    }
+  };
+
+  useEffect(() => {
+    refreshBookings().catch(() => {});
+  }, []);
+
+  const handleStatusChange = async (
     id: string,
     newStatus: AppointmentStatus,
     reason?: string
   ) => {
     try {
-      globalStore.updateAppointmentStatus(id, newStatus, reason);
-      setAppointments(globalStore.getAppointments());
+      const res = await fetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status: newStatus, reason }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Failed to update appointment status.");
+        return;
+      }
+      await refreshBookings();
     } catch (err: any) {
       alert(err.message);
     }

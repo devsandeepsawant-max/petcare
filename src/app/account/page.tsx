@@ -1,9 +1,11 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
-
-export const dynamic = "force-dynamic";
 import Footer from "@/components/layout/Footer";
 import globalStore from "@/lib/data/store";
+import { Appointment, HealthRecord, Pet, Reminder } from "@/lib/types";
 import { formatCurrency, formatDate, formatTime } from "@/lib/utils";
 import {
   Activity,
@@ -13,7 +15,6 @@ import {
   FileText,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
   CheckCircle2,
   Clock,
@@ -24,18 +25,48 @@ export default function AccountDashboard() {
   const customer =
     globalStore.getCustomerByUserId(session.userId) ||
     globalStore.getCustomers()[0];
-  const pets = globalStore.getPetsByCustomerId(customer.id);
-  const appointments = globalStore.getAppointments({ customerId: customer.id });
-  const reminders = globalStore.getReminders();
-  const healthRecords = globalStore.getHealthRecords();
+
+  const [pets, setPets] = useState<Pet[]>(() =>
+    globalStore.getPetsByCustomerId(customer.id)
+  );
+  const [appointments, setAppointments] = useState<Appointment[]>(() =>
+    globalStore.getAppointments({ customerId: customer.id })
+  );
+  const [reminders, setReminders] = useState<Reminder[]>(() =>
+    globalStore.getReminders()
+  );
+  const [healthRecords, setHealthRecords] = useState<HealthRecord[]>(() =>
+    globalStore.getHealthRecords()
+  );
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/pets", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/bookings", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/reminders?petId=ALL&status=ALL", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch("/api/health-records?petId=ALL&category=ALL", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+    ])
+      .then(([pData, bData, rData, hData]) => {
+        if (pData?.pets) setPets(pData.pets);
+        if (bData?.appointments) setAppointments(bData.appointments);
+        if (rData?.reminders) setReminders(rData.reminders);
+        if (hData?.records) setHealthRecords(hData.records);
+      })
+      .catch(() => {});
+  }, []);
 
   const overdueReminders = reminders.filter((r) => r.status === "OVERDUE");
   const upcomingReminders = reminders.filter(
     (r) => r.status === "UPCOMING" || r.status === "DUE_TODAY"
   );
-  const upcomingApt = appointments.find(
-    (a) => a.status === "CONFIRMED" || a.status === "PENDING"
-  );
+  const upcomingApt =
+    appointments.find(
+      (a) => a.status === "CONFIRMED" || a.status === "PENDING"
+    ) || appointments[0];
 
   return (
     <>
