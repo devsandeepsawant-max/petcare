@@ -220,6 +220,7 @@ export default function AIAssistantPage() {
     recognition.maxAlternatives = 1;
 
     let finalSpoken = "";
+    let latestSpoken = "";
 
     recognition.onstart = () => {
       setIsListening(true);
@@ -236,7 +237,8 @@ export default function AIAssistantPage() {
           interim += transcript;
         }
       }
-      setInterimTranscript((finalSpoken + interim).trim());
+      latestSpoken = (finalSpoken + interim).trim();
+      setInterimTranscript(latestSpoken);
     };
 
     recognition.onerror = (event: any) => {
@@ -252,7 +254,7 @@ export default function AIAssistantPage() {
 
     recognition.onend = () => {
       setIsListening(false);
-      const query = finalSpoken.trim();
+      const query = (finalSpoken.trim() || latestSpoken).trim();
       if (query) {
         sendMessage(query, true);
       }

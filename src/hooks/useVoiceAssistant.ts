@@ -45,6 +45,9 @@ export function useVoiceAssistant() {
   const rafRef = useRef<number | null>(null);
   const speakingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isListeningLockRef = useRef(false);
+  const submitQueryRef = useRef<(query: string, shouldSpeak?: boolean) => Promise<void>>(
+    async () => {}
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -235,6 +238,10 @@ export function useVoiceAssistant() {
     ]
   );
 
+  useEffect(() => {
+    submitQueryRef.current = submitQuery;
+  }, [submitQuery]);
+
   const startRealAudioVisualizer = useCallback(async () => {
     if (
       typeof navigator === "undefined" ||
@@ -285,9 +292,15 @@ export function useVoiceAssistant() {
 
   const startListening = useCallback(async () => {
     if (isListeningLockRef.current || state === "LISTENING") {
-      stopRecognition();
+      isListeningLockRef.current = false;
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          stopRecognition();
+        }
+      }
       stopAudioMonitor();
-      setState("IDLE");
       return;
     }
 
@@ -325,6 +338,7 @@ export function useVoiceAssistant() {
     recognition.maxAlternatives = 1;
 
     let finalTranscript = "";
+    let latestTranscript = "";
 
     recognition.onresult = (event: any) => {
       let interim = "";
@@ -336,7 +350,8 @@ export function useVoiceAssistant() {
           interim += chunk;
         }
       }
-      setInputText((finalTranscript + interim).trim());
+      latestTranscript = (finalTranscript + interim).trim();
+      setInputText(latestTranscript);
     };
 
     recognition.onerror = (event: any) => {
@@ -347,6 +362,8 @@ export function useVoiceAssistant() {
           "Microphone access denied. Please allow microphone permissions or use text input."
         );
         setState("ERROR");
+      } else if (event.error === "no-speech") {
+        setState("IDLE");
       } else if (event.error !== "aborted") {
         setErrorMessage(`Voice capture error (${event.error}). Please try again.`);
         setState("ERROR");
@@ -358,7 +375,12 @@ export function useVoiceAssistant() {
     recognition.onend = () => {
       isListeningLockRef.current = false;
       stopAudioMonitor();
-      setState((prev) => (prev === "LISTENING" ? "IDLE" : prev));
+      const spoken = (finalTranscript.trim() || latestTranscript).trim();
+      if (spoken) {
+        submitQueryRef.current(spoken, true);
+      } else {
+        setState((prev) => (prev === "LISTENING" ? "IDLE" : prev));
+      }
     };
 
     recognitionRef.current = recognition;

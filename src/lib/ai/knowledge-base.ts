@@ -135,7 +135,7 @@ export const PETCARE_KNOWLEDGE_BASE: KnowledgeArticle[] = [
   },
   {
     id: "kb-dental-coat",
-    topic: "Routine Coat, Ear & Dental Hygiene",
+    topic: "Routine Coat, Ear, Bathing & Dental Hygiene",
     keywords: [
       "teeth",
       "dental",
@@ -146,9 +146,35 @@ export const PETCARE_KNOWLEDGE_BASE: KnowledgeArticle[] = [
       "shedding",
       "matting",
       "paw",
+      "skin",
+      "dry",
+      "itch",
+      "bathe",
+      "shampoo",
+      "wash",
     ],
     summary:
-      "Regular brushing prevents coat matting and reduces shedding. Check ears gently for redness or odour, keep nails trimmed to protect posture, and use pet-safe enzymatic toothpaste for dental hygiene. Flag persistent redness or pain to a veterinarian.",
+      "Most dogs benefit from a gentle bath every 4–6 weeks using hypoallergenic, soap-free pet shampoo; over-bathing can dry out the skin. Brush coats regularly to prevent matting, trim nails safely, and check ears for redness or odour. Always consult a vet for persistent itching or skin irritation.",
+  },
+  {
+    id: "kb-puppy-senior",
+    topic: "Puppy, Kitten & Senior Pet Wellness",
+    keywords: [
+      "puppy",
+      "kitten",
+      "senior",
+      "old",
+      "age",
+      "exercise",
+      "sleep",
+      "anxiety",
+      "socialize",
+      "profile",
+      "health",
+    ],
+    summary:
+      "Puppies and kittens require staged vaccination series, gentle socialization, and frequent small meals. Senior pets benefit from twice-yearly wellness blood panels, joint-friendly exercise, and comfortable bedding. Track weight, allergies, and medical conditions in My Pets (/account/pets).",
+    actionLink: "/account/pets",
   },
 ];
 
