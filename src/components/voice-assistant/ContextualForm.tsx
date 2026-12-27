@@ -319,7 +319,7 @@ export function ContextualForm({
             className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold inline-flex items-center gap-1"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Send to PetCare AI</span>
+            <span>Send to Pawlix</span>
           </button>
         </div>
       </form>

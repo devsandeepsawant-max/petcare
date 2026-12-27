@@ -60,7 +60,7 @@ export function AssistantOverlay({
     <motion.div
       role="dialog"
       aria-modal="true"
-      aria-label="PetCare AI Holographic Voice Assistant"
+      aria-label="Pawlix Holographic Voice Assistant"
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.96 }}
@@ -73,7 +73,7 @@ export function AssistantOverlay({
     >
       {/* Screen-reader live state announcement */}
       <div className="sr-only" aria-live="polite">
-        PetCare AI state: {state}
+        Pawlix state: {state}
       </div>
 
       {/* Top Bar: Identity + Minimize / Close */}
@@ -81,7 +81,7 @@ export function AssistantOverlay({
         <div className="flex items-center gap-2.5">
           <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]" />
           <span className="text-xs font-bold uppercase tracking-widest text-cyan-200">
-            PetCare AI
+            Pawlix
           </span>
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/15">
             {isDemoMode ? "Demo Knowledge Mode" : "Live AI"}

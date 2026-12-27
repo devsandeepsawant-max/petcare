@@ -43,9 +43,9 @@ const WELCOME_MSG: ChatMsg = {
   role: "assistant",
   isDemoMode: true,
   spokenSummary:
-    "Hello! I am your PetCare Companion AI Voice and Text Assistant. You can type or tap the microphone to ask about stored health records, vaccination history, upcoming reminders, or pet care services.",
+    "Hello! I am Pawlix, your PetCare Companion AI Voice and Text Assistant. You can type or tap the microphone to ask about stored health records, vaccination history, upcoming reminders, or pet care services.",
   content:
-    "Hello! I am your **PetCare Companion AI Voice & Text Assistant**. Type a question or tap the **Microphone** to speak.\n\nI answer using your authorised pet records and the PetCare Knowledge Base.\n\n*Safety Reminder: I provide educational guidance only — I never diagnose, prescribe, or alter medication dosages.*",
+    "Hello! I am **Pawlix**, your PetCare Companion AI Voice & Text Assistant. Type a question or tap the **Microphone** to speak.\n\nI answer using your authorised pet records and the Pawlix Knowledge Base.\n\n*Safety Reminder: I provide educational guidance only — I never diagnose, prescribe, or alter medication dosages.*",
 };
 
 export default function AIAssistantPage() {
@@ -280,8 +280,8 @@ export default function AIAssistantPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
           <PageHeader
             backHref="/account"
-            title="AI Voice & Text Pet Care Assistant"
-            subtitle="Speak or type any question — answered from your authorised pet records & PetCare Knowledge Base."
+            title="Pawlix — AI Voice & Text Assistant"
+            subtitle="Speak or type any question — answered from your authorised pet records & Pawlix Knowledge Base."
             icon={Sparkles}
             actions={
               <div className="flex flex-wrap items-center gap-2">

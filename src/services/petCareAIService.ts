@@ -45,12 +45,14 @@ export async function queryPetCareAI(
   petId?: string
 ): Promise<AIResponsePayload> {
   const contextualForm = detectContextualForm(message);
+  const currentPath =
+    typeof window !== "undefined" ? window.location.pathname : undefined;
 
   try {
     const res = await fetch("/api/ai/assistant", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, petId }),
+      body: JSON.stringify({ message, petId, currentPath }),
     });
 
     const data = await res.json();

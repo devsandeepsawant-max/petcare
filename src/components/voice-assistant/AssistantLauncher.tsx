@@ -17,14 +17,14 @@ export function AssistantLauncher({
         role="tooltip"
         className="pointer-events-none absolute bottom-full right-0 mb-3 whitespace-nowrap rounded-xl bg-slate-950/90 px-3 py-1.5 text-xs font-semibold text-cyan-200 border border-cyan-500/30 shadow-lg opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-all"
       >
-        Ask PetCare AI
+        Ask Pawlix
       </div>
 
       {/* Glowing 3D Orb Launcher (64x64px) */}
       <motion.button
         type="button"
         onClick={onClick}
-        aria-label="Ask PetCare AI"
+        aria-label="Ask Pawlix"
         whileHover={{ scale: 1.09 }}
         whileTap={{ scale: 0.95 }}
         className="relative w-16 h-16 rounded-full flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"

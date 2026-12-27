@@ -59,7 +59,7 @@ export function VoiceControls({
         {/* Editable Text / Transcription Input */}
         <input
           type="text"
-          aria-label="Ask PetCare AI by typing or editing voice transcription"
+          aria-label="Ask Pawlix by typing or editing voice transcription"
           value={inputText}
           onChange={(e) => onChangeInput(e.target.value)}
           placeholder={
