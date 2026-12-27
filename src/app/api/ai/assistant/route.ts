@@ -2,24 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import globalStore from "@/lib/data/store";
 import { Pet } from "@/lib/types";
+import {
+  retrieveKnowledgeContext,
+  stripMarkdownForSpeech,
+} from "@/lib/ai/knowledge-base";
 
 const AssistantRequestSchema = z.object({
   message: z
     .string()
     .trim()
-    .min(1, "Please enter a question.")
+    .min(1, "Please enter or speak a question.")
     .max(1000, "Message must be 1000 characters or fewer."),
   petId: z.string().optional(),
 });
 
-const SAFETY_SYSTEM_PROMPT = `You are PetCare Companion AI, a helpful pet-care information assistant.
+const SAFETY_SYSTEM_PROMPT = `You are PetCare Companion AI, a helpful voice-and-text pet-care information assistant.
 STRICT MEDICAL SAFETY RULES:
 1. NEVER diagnose any disease, illness, or medical condition.
 2. NEVER prescribe medication or recommend changing medicine dosage.
-3. NEVER fabricate pet medical history — only cite facts explicitly present in the Authorised Pet Context below.
+3. NEVER fabricate pet medical history — only cite facts explicitly present in the Authorised Pet Context or Knowledge Base below.
 4. Clearly separate "Stored Pet Records" from "General Educational Guidance".
-5. Always recommend consulting a licensed veterinarian for any medical concern.
-6. If the user describes emergency symptoms (breathing trouble, seizures, poisoning, severe bleeding, collapse, repeated vomiting), advise IMMEDIATE emergency veterinary attention.`;
+5. Keep answers concise and conversational so they sound natural when read aloud by voice synthesis.
+6. Always recommend consulting a licensed veterinarian for any medical concern.
+7. If the user describes emergency symptoms (breathing trouble, seizures, poisoning, severe bleeding, collapse, repeated vomiting), advise IMMEDIATE emergency veterinary attention.`;
 
 const EMERGENCY_KEYWORDS = [
   "bleeding",
@@ -119,6 +124,8 @@ export async function POST(req: NextRequest) {
           .filter((a) => a.pet_id === selectedPet.id)
       : [];
 
+    const kbArticles = retrieveKnowledgeContext(message);
+
     const petContext = selectedPet
       ? {
           name: selectedPet.name,
@@ -167,7 +174,7 @@ export async function POST(req: NextRequest) {
 
     if (isEmergency) {
       const emergencyReply =
-        "⚠️ **URGENT VETERINARY SAFETY NOTICE:**\nThe symptoms or situation you described may indicate a **veterinary emergency**. Please contact an emergency veterinary hospital or your veterinarian **immediately**.\n\nI cannot diagnose or triage emergencies. You can locate nearby veterinary clinics in **Marketplace → Veterinary Clinics (/marketplace?category=VETERINARY_CLINIC)**.";
+        "⚠️ **URGENT VETERINARY SAFETY NOTICE:**\nThe symptoms or situation you described may indicate a **veterinary emergency**. Please contact an emergency veterinary hospital or your veterinarian **immediately**.\n\nI cannot diagnose or triage emergencies. You can locate nearby veterinary clinics in Marketplace under Veterinary Clinics.";
 
       globalStore.addAIMessage({
         id: `a-${Date.now()}`,
@@ -180,6 +187,8 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({
         reply: emergencyReply,
+        spokenSummary: stripMarkdownForSpeech(emergencyReply),
+        sources: ["Emergency Triage Protocol"],
         isDemoMode: !process.env.OPENAI_API_KEY,
         petName: selectedPet?.name,
       });
@@ -207,6 +216,10 @@ export async function POST(req: NextRequest) {
                   petContext,
                   null,
                   2
+                )}\n\nKNOWLEDGE BASE CONTEXT:\n${JSON.stringify(
+                  kbArticles,
+                  null,
+                  2
                 )}`,
               },
               { role: "user", content: message },
@@ -232,14 +245,17 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({
           reply,
+          spokenSummary: stripMarkdownForSpeech(reply),
+          sources: kbArticles.map((k) => k.topic),
           isDemoMode: false,
           petName: selectedPet?.name,
         });
       }
     }
 
-    // Clearly-labelled Demo Assistant fallback
+    // Clearly-labelled Demo Assistant grounded in Authorised Pet Records + Knowledge Base
     let reply = "";
+    const sources: string[] = [];
 
     if (!selectedPet) {
       reply =
@@ -251,7 +267,8 @@ export async function POST(req: NextRequest) {
       lower.includes("what medicine") ||
       lower.includes("should i give")
     ) {
-      reply = `**Medical Safety Restriction:**\nI cannot diagnose medical conditions, prescribe medications, or recommend dosage changes for **${selectedPet.name}**.\n\n**Stored Pet Records (${selectedPet.name}):**\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n• Existing Conditions: ${selectedPet.existing_conditions || "None recorded"}\n\n**Next Step:** Please consult a licensed veterinarian. You can browse nearby clinics in **/marketplace?category=VETERINARY_CLINIC**.`;
+      reply = `**Medical Safety Restriction:**\nI cannot diagnose medical conditions, prescribe medications, or recommend dosage changes for **${selectedPet.name}**.\n\n**Stored Pet Records (${selectedPet.name}):**\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n• Existing Conditions: ${selectedPet.existing_conditions || "None recorded"}\n\n**Next Step:** Please consult a licensed veterinarian. You can browse nearby clinics in the PetCare Marketplace.`;
+      sources.push("Medical Safety Policy", `${selectedPet.name}'s Profile`);
     } else if (lower.includes("vaccin")) {
       const vax = records.filter((r) => r.category === "VACCINATION");
       reply = `**Stored Vaccination Records for ${selectedPet.name}:**\n• Overall Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n${
@@ -259,13 +276,15 @@ export async function POST(req: NextRequest) {
           ? vax
               .map(
                 (v) =>
-                  `• ${v.title} — ${v.record_date}${
-                    v.vet_or_clinic_name ? ` (${v.vet_or_clinic_name})` : ""
-                  }${v.next_due_date ? ` | Next due: ${v.next_due_date}` : ""}`
+                  `• ${v.title} on ${v.record_date}${
+                    v.vet_or_clinic_name ? ` at ${v.vet_or_clinic_name}` : ""
+                  }${v.next_due_date ? ` (Next due: ${v.next_due_date})` : ""}`
               )
               .join("\n")
           : "• No vaccination records logged yet."
-      }\n\n**General Educational Guidance:** Keep vaccination certificates updated before boarding or grooming appointments, and confirm booster timing with your veterinarian.`;
+      }\n\n**General Educational Guidance:** ${kbArticles[0]?.summary || "Keep vaccination certificates updated before boarding or grooming appointments, and confirm booster timing with your veterinarian."}`;
+      sources.push(`${selectedPet.name}'s Health Records`);
+      if (kbArticles[0]) sources.push(kbArticles[0].topic);
     } else if (
       lower.includes("remind") ||
       lower.includes("due") ||
@@ -286,21 +305,23 @@ export async function POST(req: NextRequest) {
         upcoming.length > 0
           ? upcoming.map((r) => `${r.title} (${r.due_date})`).join(", ")
           : "None"
-      }\n\nYou can mark these done or snooze them in **Smart Reminders (/account/reminders)**.`;
+      }\n\nYou can mark these done or snooze them in Smart Reminders.`;
+      sources.push(`${selectedPet.name}'s Smart Reminders`);
     } else if (
       lower.includes("vet") ||
       lower.includes("question") ||
       lower.includes("prepare")
     ) {
-      reply = `**Suggested Vet Consultation Questions for ${selectedPet.name} (${selectedPet.breed}):**\n1. Review recorded allergies: *${selectedPet.allergies || "None"}*.\n2. Discuss existing condition notes: *${selectedPet.existing_conditions || "Routine wellness"}*.\n3. Confirm upcoming due dates for vaccinations and deworming.\n4. Ask if current weight (${selectedPet.weight_kg} kg) is ideal for ${selectedPet.name}'s age and breed.\n\n*Note: Bring your full Pet Health Timeline (/account/timeline) to the appointment.*`;
-    } else if (
-      lower.includes("service") ||
-      lower.includes("groom") ||
-      lower.includes("clinic")
-    ) {
-      reply = `**Recommended Services in PetCare Companion:**\n• **Pawsome Grooming Studio** (Bangalore) — Fear-free grooming from ₹799.\n• **Indiranagar Pet Wellness & Vet Clinic** — Consultations from ₹600.\n• **Happy Tails Homestay & Boarding** — Cage-free stays from ₹1,200.\n\nExplore all 8+ providers in **/marketplace**.`;
+      reply = `**Suggested Vet Consultation Questions for ${selectedPet.name} (${selectedPet.breed}):**\n1. Review recorded allergies: ${selectedPet.allergies || "None"}.\n2. Discuss existing condition notes: ${selectedPet.existing_conditions || "Routine wellness"}.\n3. Confirm upcoming due dates for vaccinations and deworming.\n4. Ask if current weight (${selectedPet.weight_kg} kg) is ideal for ${selectedPet.name}'s age and breed.\n\nNote: Bring your full Pet Health Timeline to the appointment.`;
+      sources.push(`${selectedPet.name}'s Profile & Records`);
+    } else if (kbArticles.length > 0) {
+      reply = `**From the PetCare Knowledge Base (${kbArticles[0].topic}):**\n${kbArticles
+        .map((k) => `• **${k.topic}:** ${k.summary}`)
+        .join("\n\n")}\n\n**Stored Context for ${selectedPet.name}:**\n• Vaccination Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n• Active/Overdue Reminders: ${reminders.filter((r) => r.status !== "COMPLETED").length}`;
+      kbArticles.forEach((k) => sources.push(k.topic));
     } else {
-      reply = `**Stored Health Summary for ${selectedPet.name} (${selectedPet.species} • ${selectedPet.breed}, ${selectedPet.weight_kg} kg):**\n• Vaccination Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n• Health Records Logged: ${records.length}\n• Active/Overdue Reminders: ${reminders.filter((r) => r.status !== "COMPLETED").length}\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n\n**General Educational Guidance:** Ask me about *${selectedPet.name}'s vaccination history*, *upcoming/overdue reminders*, *vet visit preparation*, or *nearby services*. For medical concerns, always consult a licensed veterinarian.`;
+      reply = `**Stored Health Summary for ${selectedPet.name} (${selectedPet.species} • ${selectedPet.breed}, ${selectedPet.weight_kg} kg):**\n• Vaccination Status: ${selectedPet.vaccination_status.replace(/_/g, " ")}\n• Health Records Logged: ${records.length}\n• Active/Overdue Reminders: ${reminders.filter((r) => r.status !== "COMPLETED").length}\n• Known Allergies: ${selectedPet.allergies || "None recorded"}\n\n**General Educational Guidance:** Ask or speak to me about *${selectedPet.name}'s vaccination history*, *upcoming or overdue reminders*, *grooming & marketplace pricing*, *deworming schedules*, or *vet visit preparation*.`;
+      sources.push(`${selectedPet.name}'s Health Vault`);
     }
 
     globalStore.addAIMessage({
@@ -314,6 +335,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       reply,
+      spokenSummary: stripMarkdownForSpeech(reply),
+      sources,
       isDemoMode: true,
       petName: selectedPet?.name,
     });
