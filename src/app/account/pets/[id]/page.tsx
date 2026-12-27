@@ -68,7 +68,7 @@ export default function EditPetPage() {
     const local = globalStore.getPetById(petId);
     if (local) applyPet(local);
 
-    fetch(`/api/pets/${petId}`)
+    fetch(`/api/pets/${petId}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && data?.pet) applyPet(data.pet);

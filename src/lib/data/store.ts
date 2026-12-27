@@ -104,6 +104,98 @@ class DataStore {
 
   private currentRole: UserRole = "pet_parent";
   private currentUserId: string = "u-customer-1";
+  private lastLoadedMtime = 0;
+
+  constructor() {
+    this.syncFromDisk();
+  }
+
+  private getStoragePath(): string | null {
+    if (typeof window !== "undefined") return null;
+    try {
+      // eslint-disable-next-line no-eval
+      const req = eval("require") as NodeRequire;
+      const fs = req("node:fs") as typeof import("node:fs");
+      const path = req("node:path") as typeof import("node:path");
+      const localDir = path.join(process.cwd(), ".data");
+      try {
+        if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+        return path.join(localDir, "petcare-db.json");
+      } catch {
+        const tmpDir = "/tmp/petcare-data";
+        if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+        return path.join(tmpDir, "petcare-db.json");
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  private syncFromDisk(): void {
+    const filePath = this.getStoragePath();
+    if (!filePath) return;
+    try {
+      // eslint-disable-next-line no-eval
+      const fs = eval("require")("node:fs") as typeof import("node:fs");
+      if (!fs.existsSync(filePath)) return;
+      const stat = fs.statSync(filePath);
+      if (stat.mtimeMs <= this.lastLoadedMtime) return;
+      const raw = fs.readFileSync(filePath, "utf-8");
+      const data = JSON.parse(raw);
+      if (Array.isArray(data.pets)) this.pets = data.pets;
+      if (Array.isArray(data.healthRecords)) this.healthRecords = data.healthRecords;
+      if (Array.isArray(data.reminders)) this.reminders = data.reminders;
+      if (Array.isArray(data.appointments)) this.appointments = data.appointments;
+      if (Array.isArray(data.customers)) this.customers = data.customers;
+      if (Array.isArray(data.profiles)) this.profiles = data.profiles;
+      if (Array.isArray(data.caregivers)) this.caregivers = data.caregivers;
+      if (Array.isArray(data.providers)) this.providers = data.providers;
+      if (Array.isArray(data.services)) this.services = data.services;
+      if (Array.isArray(data.groomers)) this.groomers = data.groomers;
+      if (Array.isArray(data.sessions)) this.sessions = data.sessions;
+      if (Array.isArray(data.payments)) this.payments = data.payments;
+      if (Array.isArray(data.passwords)) {
+        this.passwords = new Map(data.passwords);
+      }
+      if (data.settings) this.settings = data.settings;
+      this.lastLoadedMtime = stat.mtimeMs;
+    } catch {
+      // Ignore corrupt/unavailable local cache
+    }
+  }
+
+  private persistToDisk(): void {
+    const filePath = this.getStoragePath();
+    if (!filePath) return;
+    try {
+      // eslint-disable-next-line no-eval
+      const fs = eval("require")("node:fs") as typeof import("node:fs");
+      const payload = JSON.stringify(
+        {
+          pets: this.pets,
+          healthRecords: this.healthRecords,
+          reminders: this.reminders,
+          appointments: this.appointments,
+          customers: this.customers,
+          profiles: this.profiles,
+          caregivers: this.caregivers,
+          providers: this.providers,
+          services: this.services,
+          groomers: this.groomers,
+          sessions: this.sessions,
+          payments: this.payments,
+          passwords: Array.from(this.passwords.entries()),
+          settings: this.settings,
+        },
+        null,
+        2
+      );
+      fs.writeFileSync(filePath, payload, "utf-8");
+      this.lastLoadedMtime = fs.statSync(filePath).mtimeMs;
+    } catch {
+      // Ignore write failures on read-only environments
+    }
+  }
 
   public setSession(role: UserRole, userId?: string) {
     this.currentRole = role;
@@ -256,29 +348,36 @@ class DataStore {
   }
 
   public getPetsByCustomerId(customerId: string): Pet[] {
+    this.syncFromDisk();
     return this.pets.filter((p) => p.customer_id === customerId);
   }
 
   public getAllPets(): Pet[] {
+    this.syncFromDisk();
     return this.pets;
   }
 
   public getPetById(id: string): Pet | undefined {
+    this.syncFromDisk();
     return this.pets.find((p) => p.id === id);
   }
 
   public savePet(pet: Pet): Pet {
+    this.syncFromDisk();
     const idx = this.pets.findIndex((p) => p.id === pet.id);
     if (idx >= 0) {
       this.pets[idx] = pet;
     } else {
       this.pets.push(pet);
     }
+    this.persistToDisk();
     return pet;
   }
 
   public deletePet(id: string): void {
+    this.syncFromDisk();
     this.pets = this.pets.filter((p) => p.id !== id);
+    this.persistToDisk();
   }
 
   // --- HEALTH RECORDS ---
@@ -286,6 +385,7 @@ class DataStore {
     petId?: string;
     category?: string;
   }): HealthRecord[] {
+    this.syncFromDisk();
     return this.healthRecords
       .filter((hr) => {
         if (filter?.petId && filter.petId !== "ALL" && hr.pet_id !== filter.petId)
@@ -302,17 +402,21 @@ class DataStore {
   }
 
   public saveHealthRecord(record: HealthRecord): HealthRecord {
+    this.syncFromDisk();
     const idx = this.healthRecords.findIndex((r) => r.id === record.id);
     if (idx >= 0) {
       this.healthRecords[idx] = record;
     } else {
       this.healthRecords.unshift(record);
     }
+    this.persistToDisk();
     return record;
   }
 
   public deleteHealthRecord(id: string): void {
+    this.syncFromDisk();
     this.healthRecords = this.healthRecords.filter((r) => r.id !== id);
+    this.persistToDisk();
   }
 
   // --- SMART REMINDERS ---
@@ -342,12 +446,14 @@ class DataStore {
   }
 
   public saveReminder(reminder: Reminder): Reminder {
+    this.syncFromDisk();
     const idx = this.reminders.findIndex((r) => r.id === reminder.id);
     if (idx >= 0) {
       this.reminders[idx] = reminder;
     } else {
       this.reminders.unshift(reminder);
     }
+    this.persistToDisk();
     return reminder;
   }
 
@@ -356,6 +462,7 @@ class DataStore {
     status: ReminderStatus,
     snoozeDays?: number
   ): Reminder | undefined {
+    this.syncFromDisk();
     const rem = this.reminders.find((r) => r.id === id);
     if (!rem) return undefined;
     rem.status = status;
@@ -369,11 +476,14 @@ class DataStore {
       rem.snoozed_until = nextDate;
       rem.status = "UPCOMING";
     }
+    this.persistToDisk();
     return rem;
   }
 
   public deleteReminder(id: string): void {
+    this.syncFromDisk();
     this.reminders = this.reminders.filter((r) => r.id !== id);
+    this.persistToDisk();
   }
 
   // --- CAREGIVERS ---
@@ -603,6 +713,7 @@ class DataStore {
       vet_referral_flag: false,
     });
 
+    this.persistToDisk();
     return this.hydrateAppointment(newApt);
   }
 
@@ -611,6 +722,7 @@ class DataStore {
     status: AppointmentStatus,
     reason?: string
   ): Appointment {
+    this.syncFromDisk();
     const apt = this.appointments.find((a) => a.id === id);
     if (!apt) throw new Error("Appointment not found");
 
@@ -641,6 +753,7 @@ class DataStore {
       else if (status === "COMPLETED") sess.status = "COMPLETED";
     }
 
+    this.persistToDisk();
     return this.hydrateAppointment(apt);
   }
 
